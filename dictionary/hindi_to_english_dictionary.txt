@@ -5593,3 +5593,4 @@ Jabalpur=जबलपुर
 दुर्गा=Durga
 लोर्डगंज=Lordganj
 कालोनी=Colony
+म०प्र०=M.P.
