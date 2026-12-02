@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.41"
+    APP_VERSION = "3.8.42"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -393,6 +393,30 @@ def fix_leading_matra(text):
     return text
 
 
+# v3.8.42 — अकेले अक्षर + अंक वाले कोड: A10 → ए10, B12 → बी12
+LETTER_NAMES = {
+    "a": "ए", "b": "बी", "c": "सी", "d": "डी", "e": "ई", "f": "एफ",
+    "g": "जी", "h": "एच", "i": "आई", "j": "जे", "k": "के", "l": "एल",
+    "m": "एम", "n": "एन", "o": "ओ", "p": "पी", "q": "क्यू", "r": "आर",
+    "s": "एस", "t": "टी", "u": "यू", "v": "वी", "w": "डब्ल्यू",
+    "x": "एक्स", "y": "वाय", "z": "ज़ेड",
+}
+
+
+def letter_code_to_hindi(token):
+    """A10 → ए10 ; B-12 → बी-12 ; अन्यथा None।"""
+    import re as _re
+
+    match = _re.fullmatch(r"([A-Za-z])([-/]?)(\d+)", token)
+    if not match:
+        return None
+    letter, sep, digits = match.groups()
+    hindi = LETTER_NAMES.get(letter.lower())
+    if not hindi:
+        return None
+    return f"{hindi}{sep}{digits}"
+
+
 def e2h_offline_transliterate_word(word):
     """Offline Roman Hindi/Urdu → Devanagari phonetic fallback।"""
 
@@ -400,6 +424,16 @@ def e2h_offline_transliterate_word(word):
 
     if not key:
         return word
+
+    # v3.8.42 — "-indra/-endra" वाले नाम: Ravindra → रवीन्द्र,
+    # Narendra → नरेन्द्र, Devendra → देवेन्द्र।
+    # (chandra → चंद्र जैसे शब्द पुराने रास्ते से ही चलें।)
+    if key.endswith("ndra") and len(key) > 5:
+        stem = key[:-4]
+        if stem.endswith("i"):
+            return e2h_offline_transliterate_word(stem[:-1]) + "ीन्द्र"
+        if stem.endswith("e"):
+            return e2h_offline_transliterate_word(stem[:-1]) + "ेन्द्र"
 
     # Roman consonant phonemes.
     consonants = {
@@ -747,6 +781,7 @@ def translate(text):
     # जिन tokens को transliteration चाहिए, उनकी (index, word_part)
     # सूची पहले बना लें — ताकि सारे शब्द एक ही batch request में जा सकें।
     pending = []
+    direct_alnum = []
 
     for token in tokens:
         if token.isspace() or not token:
@@ -758,6 +793,10 @@ def translate(text):
         if not word_part:
             continue
         if hindi_pattern.search(word_part):
+            continue
+        # v3.8.42 — एक अक्षर + अंक (A10, B12): सीधे offline लिप्यांतरण
+        if re.fullmatch(r"[A-Za-z]\d+", word_part):
+            direct_alnum.append(word_part)
             continue
         if any(ch.isdigit() for ch in word_part):
             continue
@@ -830,6 +869,12 @@ def translate(text):
             final_tokens.append(word_part + punctuation_part)
             continue
 
+        # v3.8.42 — A10 जैसे कोड: अक्षर का नाम + अंक
+        code = letter_code_to_hindi(word_part)
+        if code:
+            final_tokens.append(code + punctuation_part)
+            continue
+
         # संख्याएँ वैसे ही रखें।
         if any(ch.isdigit() for ch in word_part):
             final_tokens.append(word_part + punctuation_part)
@@ -863,6 +908,11 @@ def translate(text):
 
     # Clean-up: डबल डॉट और strip।
     result = re.sub(r"(\b[\u0900-\u097F]+)\.\.", r"\1.", result)
+
+    # v3.8.42 — नामों में अनुस्वार की जगह आधा 'न' (Narendra → नरेन्द्र)
+    result = re.sub(r"ेंद्र\b", "ेन्द्र", result)
+    result = re.sub(r"िंद्र\b", "ीन्द्र", result)
+
     result = result.strip()
 
     return formal_register(result)

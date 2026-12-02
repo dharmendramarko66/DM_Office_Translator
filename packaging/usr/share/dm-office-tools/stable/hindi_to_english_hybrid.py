@@ -33,7 +33,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.41"
+    APP_VERSION = "3.8.42"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -342,6 +342,13 @@ def h2e_offline_transliterate_word(word):
     value = value.replace("shvar", "shwar")
     value = value.replace("shesh", "shesh")
     value = value.replace("jil", "jila")
+
+    # v3.8.42 — अंत में "न्द्र" का अंतिम 'a' न हटे: Narendr → Narendra
+    value = re.sub(r"(ndr|ntr|str|ktr)\b", r"\1a", value)
+
+    # v3.8.42 — नामों में "w" की जगह "v" (Devendra, Ravindra)
+    if re.search(r"(en|in)dra$", value):
+        value = value.replace("w", "v")
 
     # Targeted common-name phonetic corrections.
     value = value.replace("gauraw", "gaurav")

@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.41"
+    APP_VERSION = "3.8.42"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -876,8 +876,25 @@ class DictionaryPanel(Gtk.Box):
         self.update_suggestions()
 
     def refresh_completion_model(self):
-        """सारे शब्द याद रखें; model खाली — भरना खोज के समय होगा।"""
-        self.all_keys = sorted(self.dictionary)
+        """दोनों dictionary के शब्द याद रखें (v3.8.42)।
+
+        पहले सिर्फ़ मौजूदा dictionary के keys लिए जाते थे, इसलिए H2E में
+        हिन्दी शब्द खोजने पर सुझाव नहीं आते थे। अब E2H (अंग्रेज़ी) और
+        H2E (हिन्दी) — दोनों के keys सुझाव में हैं।
+        """
+        key_mode = {}
+        for mode, path in (("E2H", self.e2h_dict_file), ("H2E", self.h2e_dict_file)):
+            try:
+                for key in load_pairs(path):
+                    key_mode.setdefault(key, mode)
+            except Exception:
+                continue
+
+        if not key_mode:
+            key_mode = {key: self.current_mode for key in self.dictionary}
+
+        self.key_mode = key_mode
+        self.all_keys = sorted(key_mode)
         self.suggestion_store.clear()
 
     def completion_match(self, _completion, _key, _tree_iter, _data=None):
@@ -905,7 +922,14 @@ class DictionaryPanel(Gtk.Box):
                 return
 
     def load_record(self, key):
-        """चुने गए शब्द को form में भरें।"""
+        """चुने गए शब्द को form में भरें (दूसरी dictionary का हो तो mode बदलें)।"""
+        mode = getattr(self, "key_mode", {}).get(key)
+        if mode and mode != self.current_mode:
+            if mode == "H2E":
+                self.rb_h2e.set_active(True)
+            else:
+                self.rb_e2h.set_active(True)
+
         self.original_key = key
         self.first_entry.set_text(key)
         self.second_entry.set_text(self.dictionary.get(key, ""))
