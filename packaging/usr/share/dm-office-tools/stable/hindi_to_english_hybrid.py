@@ -33,7 +33,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.42"
+    APP_VERSION = "3.8.43"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -266,12 +266,16 @@ H2E_VOWELS = {
     "अ": "a", "आ": "aa", "इ": "i", "ई": "i",
     "उ": "u", "ऊ": "u", "ऋ": "ri",
     "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+    # v3.8.43 — ऑ (candra o), ऍ (candra e) आदि
+    "ऑ": "o", "ऍ": "e", "ऒ": "o", "ऎ": "e",
 }
 
 H2E_MATRAS = {
     "ा": "a", "ि": "i", "ी": "i",
     "ु": "u", "ू": "u", "ृ": "ri",
     "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+    # v3.8.43 — ॉ (candra o मात्रा), ॅ (candra e मात्रा)
+    "ॉ": "o", "ॅ": "e",
 }
 
 H2E_SPECIAL = {
