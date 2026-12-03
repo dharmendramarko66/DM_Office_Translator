@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.57"
+    APP_VERSION = "3.8.58"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -625,6 +625,7 @@ def e2h_offline_transliterate_word(word):
                     "bh": "भ",
                     "tr": "त्र",
                     "dr": "द्र",
+                    "rg": "र्ग",
                     "ndr": "न्द्र",
                     "ntr": "न्त्र",
                     "mp": "म्प",
@@ -666,7 +667,9 @@ def e2h_offline_transliterate_word(word):
             # v3.8.45 — शब्द के अंत का "a" बोला जाता है, इसलिए "ा":
             # Kamla → कमला, Geeta → गीता, Pooja → पूजा।
             # संयुक्त व्यंजन (चन्द्र, कृष्ण) पर नहीं — वहाँ अंत का 'a' मौन है।
-            if vowel == "a" and at_end and len(onset_text) == 1:
+            # v3.8.58 — अंत का "a" संयुक्त व्यंजन पर भी "ा" (Jagdamba → जगदम्बा),
+            # पर "र" पर नहीं (chandra → चंद्र, Narendra → नरेन्द्र)
+            if vowel == "a" and at_end and onset_text and not onset_text.endswith("र"):
                 matra = "ा"
 
             # v3.8.47 — अंत का "i" दीर्घ होता है: Tilsani → तिलसनी,
