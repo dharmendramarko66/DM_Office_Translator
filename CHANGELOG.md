@@ -3,6 +3,15 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.50] — 2026-12-03
+
+### Changed
+- **Google Input Tools अब opt-in (default बंद):** dictionary mode में जो शब्द dictionary में न हों,
+  वे अब केवल offline इंजन से लिखे जाते हैं — कोई network call नहीं। पहले यह चुपचाप Google पर
+  जाता था (इसी कारण `Kansa` → कंस आ रहा था)।
+- चालू करना हो तो: `SOHT_ONLINE_TRANSLIT=1` या `~/.dm_office_tools/online_transliteration` फ़ाइल।
+- Alt+T (Online mode) पहले की तरह साफ़ अनुमति पर ही Google translation करता है।
+
 ## [3.8.49] — 2026-12-03
 
 ### Fixed

@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.49"
+    APP_VERSION = "3.8.50"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -87,6 +87,19 @@ def offline_only_mode():
 # ---------------------------------------------------------
 
 CLIPBOARD_NOTES_SHOWN = False
+
+
+def online_transliteration_enabled():
+    """v3.8.50 — Google Input Tools अब opt-in है (default: बंद)।
+
+    चालू करना हो तो:
+      • environment:  SOHT_ONLINE_TRANSLIT=1
+      • marker फ़ाइल:  ~/.dm_office_tools/online_transliteration
+    """
+    value = os.environ.get("SOHT_ONLINE_TRANSLIT", "").strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    return os.path.isfile(os.path.join(USER_DATA_DIR, "online_transliteration"))
 
 
 def transliteration_mode():
@@ -887,14 +900,18 @@ def translate(text):
             unique_pending.append(cache_key)
 
     offline = offline_only_mode()
+    # v3.8.50 — Google Input Tools अब सिर्फ़ साफ़ अनुमति (opt-in) पर
+    online_translit = online_transliteration_enabled() and not offline
     online_used = False
 
-    if pending and not offline and not skip_dictionary:
-        print("[सूचना] Google Input Tools online fallback उपलब्ध है।")
+    if pending and online_translit and not skip_dictionary:
+        print("[सूचना] Google Input Tools (opt-in) उपलब्ध है।")
     elif offline:
         print("[सूचना] Offline-only मोड सक्रिय है — network उपयोग नहीं होगा।")
+    elif pending:
+        print("[सूचना] Offline transliteration — Google Input Tools बंद है।")
 
-    if pending and not offline and not skip_dictionary:
+    if pending and online_translit and not skip_dictionary:
         requests_made = 0
 
         for chunk in _chunk_words(unique_pending):
