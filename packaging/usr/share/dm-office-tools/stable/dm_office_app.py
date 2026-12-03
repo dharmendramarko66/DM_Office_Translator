@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.53"
+    APP_VERSION = "3.8.54"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -1200,16 +1200,31 @@ class Dashboard(Gtk.Window):
     def set_status(self, text):
         self.status_label.set_markup(f"<span>● {text}</span>")
 
+    def mode_summary(self):
+        """v3.8.54 — अभी कौन सा मोड चल रहा है, एक पंक्ति में।"""
+        if os.path.exists(ONLINE_MARKER):
+            return "मोड: Online (Google)"
+        if os.path.exists(OFFLINE_ONLY_MARKER):
+            return "मोड: ऑफलाइन-ओनली"
+        if os.path.exists(os.path.join(USER_DATA_DIR, "online_transliteration")):
+            return "मोड: Dictionary + Google Input Tools"
+        return "मोड: Dictionary (पूरा offline)"
+
     def refresh_online_state(self):
         active = os.path.exists(ONLINE_MARKER)
+        offline_only = os.path.exists(OFFLINE_ONLY_MARKER)
 
         self.rb_online.handler_block_by_func(self.on_online_toggled)
         self.rb_online.set_active(active)
         self.rb_online.handler_unblock_by_func(self.on_online_toggled)
 
-        self.online_label.set_markup(
-            "<span>Online mode: " + ("चालू" if active else "बंद") + "</span>"
-        )
+        # v3.8.54 — ऑफलाइन-ओनली का टिक भी मौजूदा स्थिति दिखाए
+        if getattr(self, "rb_offline", None):
+            self.rb_offline.handler_block_by_func(self.on_offline_only_toggled)
+            self.rb_offline.set_active(offline_only)
+            self.rb_offline.handler_unblock_by_func(self.on_offline_only_toggled)
+
+        self.online_label.set_markup(f"<span>{self.mode_summary()}</span>")
 
         if active:
             self.dict_status.set_markup(self.t("chip_online"))
@@ -1264,7 +1279,11 @@ class Dashboard(Gtk.Window):
             self.rb_offline.set_active(False)
 
         self.refresh_online_state()
-        self.set_status("Online mode चालू" if enabled else "Online mode बंद")
+        self.set_status(
+            ("✔ Online mode चालू — " if enabled else "Online mode बंद — ")
+            + self.mode_summary()
+        )
+        self.retranslate_now()
 
     def on_offline_only_toggled(self, widget):
         """v3.8.52 — ऑफलाइन-ओनली मोड चालू/बंद।"""
@@ -1285,11 +1304,22 @@ class Dashboard(Gtk.Window):
         if enabled and self.rb_online.get_active():
             self.rb_online.set_active(False)
 
+        self.refresh_online_state()
         self.set_status(
-            "✔ ऑफलाइन-ओनली चालू — कोई network उपयोग नहीं होगा"
-            if enabled
-            else "ऑफलाइन-ओनली बंद"
+            ("✔ ऑफलाइन-ओनली चालू — कोई network उपयोग नहीं होगा"
+             if enabled
+             else "ऑफलाइन-ओनली बंद")
+            + "  |  " + self.mode_summary()
         )
+        self.retranslate_now()
+
+    def retranslate_now(self):
+        """v3.8.54 — मोड बदलते ही मौजूदा पाठ का अनुवाद फिर से करें।"""
+        try:
+            if self.get_input_text().strip():
+                self.on_translate()
+        except Exception:
+            pass
 
     def on_direction_changed(self, widget):
         if not widget.get_active():
