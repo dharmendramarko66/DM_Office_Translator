@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.44"
+    APP_VERSION = "3.8.45"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -318,6 +318,7 @@ PHONETIC_CORRECTIONS = [
     ("सुनित", "सुनीता"),
     ("क्रिश्न", "कृष्ण"),
     ("क्रिशन", "कृष्ण"),
+    ("क्रिशना", "कृष्ण"),
     ("चनद्र", "चंद्र"),
     ("चन्द्र", "चंद्र"),
     ("धरमेनद्र", "धर्मेंद्र"),
@@ -574,6 +575,18 @@ def e2h_offline_transliterate_word(word):
 
         if vowel:
             independent, matra = vowels[vowel]
+
+            # v3.8.45 — शब्द के अंत में "a" बोला जाता है, इसलिए "ा" लगे:
+            # Kamla → कमला, Geeta → गीता, Pooja → पूजा
+            # (Raman → रमन, Kamal → कमल जैसे बंद शब्द पहले जैसे ही रहें)
+            at_end = i + len(vowel) >= len(key)
+
+            # v3.8.45 — शब्द के अंत का "a" बोला जाता है, इसलिए "ा":
+            # Kamla → कमला, Geeta → गीता, Pooja → पूजा।
+            # संयुक्त व्यंजन (चन्द्र, कृष्ण) पर नहीं — वहाँ अंत का 'a' मौन है।
+            if vowel == "a" and at_end and len(onset_text) == 1:
+                matra = "ा"
+
             syllables.append(("syllable", onset_text, independent, matra))
             i += len(vowel)
             continue
