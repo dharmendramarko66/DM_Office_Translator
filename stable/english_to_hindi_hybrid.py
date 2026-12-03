@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.48"
+    APP_VERSION = "3.8.49"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -434,6 +434,20 @@ E2H_SUFFIXES = (
     ("endra", "ेन्द्र"),
     ("indra", "ीन्द्र"),
 )
+
+
+HINDI_MATRAS_ALL = "ािीुूृेैोौॉॅंँः़्"
+
+
+def fix_final_a(source, hindi):
+    """v3.8.49 — अंग्रेज़ी शब्द "a" पर खत्म हो और हिन्दी व्यंजन पर,
+    तो अंत में "ा" जोड़ें (online परिणाम भी सुधरें: Kansa → कंसा)।"""
+    if not hindi or not source.lower().endswith("a"):
+        return hindi
+    last = hindi[-1]
+    if "\u0900" <= last <= "\u097F" and last not in HINDI_MATRAS_ALL:
+        return hindi + "ा"
+    return hindi
 
 
 def e2h_offline_transliterate_word(word):
@@ -941,7 +955,7 @@ def translate(text):
         cache_key = word_part.strip().lower()
 
         if cache_key in transliteration_cache:
-            produced = transliteration_cache[cache_key]
+            produced = fix_final_a(word_part, transliteration_cache[cache_key])
             if re.search(r"[\u0900-\u097F]", produced):
                 LAST_UNKNOWN_WORDS.append(produced.strip())
             final_tokens.append(produced + punctuation_part)
