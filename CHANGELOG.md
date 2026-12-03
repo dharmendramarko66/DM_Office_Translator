@@ -3,6 +3,13 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.51] — 2026-12-03
+
+### Added
+- **नया कमांड `dm-office-tools-mode`:** मोड देखने और बदलने के लिए —
+  `dm-office-tools-mode` (स्थिति), `on`/`off` (ऑफलाइन-ओनली),
+  `google on`/`google off` (Google Input Tools opt-in)।
+
 ## [3.8.50] — 2026-12-03
 
 ### Changed

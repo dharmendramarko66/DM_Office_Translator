@@ -1,0 +1,81 @@
+#!/bin/bash
+# ------------------------------------------------------------------
+# DM Office Translator — मोड देखें / बदलें (v3.8.51)
+#
+#   dm-office-tools-mode              → दोनों मोड की स्थिति
+#   dm-office-tools-mode on           → ऑफलाइन-ओनली चालू
+#   dm-office-tools-mode off          → ऑफलाइन-ओनली बंद
+#   dm-office-tools-mode google on    → Google Input Tools चालू (opt-in)
+#   dm-office-tools-mode google off   → Google Input Tools बंद
+# ------------------------------------------------------------------
+
+DATA_DIR="$HOME/.dm_office_tools"
+OFFLINE_MARKER="$DATA_DIR/offline_mode"
+GOOGLE_MARKER="$DATA_DIR/online_transliteration"
+
+mkdir -p "$DATA_DIR" 2>/dev/null
+
+show_status() {
+    echo "=========================================="
+    echo " DM Office Translator — मोड की स्थिति"
+    echo "=========================================="
+
+    if [ -f "$OFFLINE_MARKER" ]; then
+        echo " ऑफलाइन-ओनली मोड : चालू  (कोई network उपयोग नहीं)"
+    else
+        echo " ऑफलाइन-ओनली मोड : बंद"
+    fi
+
+    if [ -f "$GOOGLE_MARKER" ]; then
+        echo " Google Input Tools : चालू (opt-in)"
+    else
+        echo " Google Input Tools : बंद  (default)"
+    fi
+
+    if [ -n "${SOHT_OFFLINE:-}" ]; then
+        echo " SOHT_OFFLINE env   : $SOHT_OFFLINE"
+    fi
+    if [ -n "${SOHT_ONLINE_TRANSLIT:-}" ]; then
+        echo " SOHT_ONLINE_TRANSLIT env : $SOHT_ONLINE_TRANSLIT"
+    fi
+
+    echo
+    echo " बदलने के लिए:"
+    echo "   dm-office-tools-mode on|off"
+    echo "   dm-office-tools-mode google on|off"
+    echo "=========================================="
+}
+
+case "${1:-status}" in
+    status|"")
+        show_status
+        ;;
+    on)
+        touch "$OFFLINE_MARKER"
+        echo "✔ ऑफलाइन-ओनली मोड चालू — अब कोई network उपयोग नहीं होगा।"
+        ;;
+    off)
+        rm -f "$OFFLINE_MARKER"
+        echo "✔ ऑफलाइन-ओनली मोड बंद।"
+        ;;
+    google)
+        case "${2:-}" in
+            on)
+                touch "$GOOGLE_MARKER"
+                echo "✔ Google Input Tools चालू (opt-in)।"
+                ;;
+            off)
+                rm -f "$GOOGLE_MARKER"
+                echo "✔ Google Input Tools बंद।"
+                ;;
+            *)
+                echo "उपयोग: dm-office-tools-mode google on|off"
+                exit 1
+                ;;
+        esac
+        ;;
+    *)
+        echo "उपयोग: dm-office-tools-mode [status|on|off|google on|google off]"
+        exit 1
+        ;;
+esac

@@ -3,7 +3,7 @@
 **Smart Office Hybrid Translator (SOHT) & Smart Dictionary Manager**\
 **स्मार्ट ऑफिस हाइब्रिड ट्रांसलेटर एवं स्मार्ट डिक्शनरी मैनेजर**
 
-[![Version](https://img.shields.io/badge/version-3.8.50-blue)](#version-history)
+[![Version](https://img.shields.io/badge/version-3.8.51-blue)](#version-history)
 [![Status](https://img.shields.io/badge/status-stable-success)](#)
 [![Platform](https://img.shields.io/badge/platform-Ubuntu%2024.04%2B-orange)](#system-requirements)
 
@@ -12,7 +12,7 @@
 
 | जानकारी | विवरण |
 |---|---|
-| **वर्तमान संस्करण** | 3.8.50 Stable |
+| **वर्तमान संस्करण** | 3.8.51 Stable |
 | **स्थिति** | Stable Release |
 | **प्लेटफ़ॉर्म** | Ubuntu Linux 24.04 LTS एवं बाद के संस्करण |
 | **डेवलपर** | Dharmendra Marko |
@@ -107,6 +107,16 @@ Mode](#privacy-एवं-offline-mode) सक्रिय करें।
 > शॉर्टकट system-installed translators को
 > `/usr/share/dm-office-tools/stable/` से चलाते हैं।
 
+### मोड देखें और बदलें
+
+``` bash
+dm-office-tools-mode              # ऑफलाइन-ओनली और Google Input Tools की स्थिति
+dm-office-tools-mode on           # ऑफलाइन-ओनली चालू (कोई network नहीं)
+dm-office-tools-mode off          # ऑफलाइन-ओनली बंद
+dm-office-tools-mode google on    # Google Input Tools चालू (opt-in)
+dm-office-tools-mode google off   # Google Input Tools बंद (default)
+```
+
 ### शॉर्टकट की जाँच और सुधार
 
 ``` bash
@@ -124,7 +134,7 @@ dm-office-tools-shortcuts test
 
 ### तरीका 1: Double-click से (अनुशंसित)
 
-1.  GitHub Releases से `dm-office-tools_3.8.50_amd64.deb` डाउनलोड करें।
+1.  GitHub Releases से `dm-office-tools_3.8.51_amd64.deb` डाउनलोड करें।
 2.  Downloads फ़ोल्डर खोलें।
 3.  `.deb` फ़ाइल पर Double-click करें।
 4.  Ubuntu Software / App Center खुलने पर **Install** पर क्लिक करें।
@@ -139,7 +149,7 @@ dm-office-tools-shortcuts test
 
 ``` bash
 cd ~/Downloads
-sudo apt install ./dm-office-tools_3.8.50_amd64.deb
+sudo apt install ./dm-office-tools_3.8.51_amd64.deb
 ```
 
 ### इंस्टॉलेशन की पुष्टि
@@ -153,7 +163,7 @@ dpkg -s dm-office-tools | grep -E "Package:|Version:|Status:"
 ``` text
 Package: dm-office-tools
 Status: install ok installed
-Version: 3.8.50
+Version: 3.8.51
 ```
 
 संस्करण जाँचने के लिए:
@@ -515,7 +525,8 @@ Installed translators इस path का उपयोग करते हैं:
 
 | Version | स्थिति | मुख्य बदलाव |
 |---|---|---|
-| **3.8.50** | Current Stable | Google Input Tools अब opt-in — default पूरा offline |
+| **3.8.51** | Current Stable | नया कमांड `dm-office-tools-mode` — मोड देखें/बदलें |
+| **3.8.50** | Previous Release | Google Input Tools opt-in |
 | **3.8.49** | Previous Release | अंत का 'ा' online परिणाम पर भी |
 | **3.8.48** | Previous Release | अनुस्वार (कंसा, संसा) |
 | **3.8.47** | Previous Release | अंत का i/u दीर्घ (तिलसनी) |
@@ -608,8 +619,8 @@ terms के अंतर्गत उपलब्ध है।
 | **Developer** | Dharmendra Marko |
 | **Project** | DM Office Translator |
 | **Components** | Smart Office Hybrid Translator (SOHT) एवं Smart Dictionary Manager |
-| **Current Version** | 3.8.50 Stable |
-| **Package** | `dm-office-tools_3.8.50_amd64.deb` |
+| **Current Version** | 3.8.51 Stable |
+| **Package** | `dm-office-tools_3.8.51_amd64.deb` |
 | **Architecture** | amd64 |
 | **Repository** | `DM_Office_Translator` |
 
