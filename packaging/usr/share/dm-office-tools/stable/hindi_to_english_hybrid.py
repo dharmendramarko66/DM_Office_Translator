@@ -33,7 +33,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.52"
+    APP_VERSION = "3.8.53"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -581,6 +581,21 @@ def translate(text):
     global google_temporarily_disabled
 
     LAST_UNKNOWN_WORDS.clear()
+
+    # v3.8.53 — Online mode (Alt+T) पर ऑफलाइन-ओनली अपने आप बंद
+    if transliteration_mode() and offline_only_mode():
+        marker = os.path.join(USER_DATA_DIR, "offline_mode")
+        try:
+            if os.path.exists(marker):
+                os.remove(marker)
+            print(
+                "[सूचना] Online mode के लिए ऑफलाइन-ओनली अपने आप बंद किया गया।"
+            )
+        except OSError:
+            print(
+                "[सूचना] ऑफलाइन-ओनली बंद नहीं हो सका — पहले "
+                "dm-office-tools-mode off चलाएँ।"
+            )
 
     if not text or not text.strip():
         print("Clipboard is empty or contains only whitespace.")

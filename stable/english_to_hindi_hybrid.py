@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.52"
+    APP_VERSION = "3.8.53"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -820,6 +820,22 @@ def translate(text):
     """मुख्य अनुवाद pipeline — clipboard I/O से मुक्त, ताकि
     tests इसे बिना clipboard के चला सकें।"""
     LAST_UNKNOWN_WORDS.clear()
+
+    # v3.8.53 — Online mode (Alt+T) का मतलब है "अभी ऑनलाइन अनुवाद चाहिए"।
+    # तब ऑफलाइन-ओनली अपने आप बंद हो जाता है, वरना Google कभी नहीं चलता।
+    if transliteration_mode() and offline_only_mode():
+        marker = os.path.join(USER_DATA_DIR, "offline_mode")
+        try:
+            if os.path.exists(marker):
+                os.remove(marker)
+            print(
+                "[सूचना] Online mode के लिए ऑफलाइन-ओनली अपने आप बंद किया गया।"
+            )
+        except OSError:
+            print(
+                "[सूचना] ऑफलाइन-ओनली बंद नहीं हो सका — पहले "
+                "dm-office-tools-mode off चलाएँ।"
+            )
 
     if not text or not text.strip():
         print("Clipboard is empty or contains only whitespace.")
