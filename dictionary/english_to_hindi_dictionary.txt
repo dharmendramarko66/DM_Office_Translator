@@ -5868,3 +5868,6 @@ Kajarwara=कजरवारा
 Jagrati=जागृति
 Cant=केंट
 Barchhaiya=बरछैया
+M.P. State=म.प्र. शासन
+Second=दूसरा
+2nd Floor=द्वितीय तल

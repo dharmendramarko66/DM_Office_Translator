@@ -10,7 +10,7 @@
 अब्दुल=Abdul
 अभाना=Abhana
 के बारे में=About
-ऊपर=Upar
+ऊपर=Above
 अनुपस्थित=Absent
 अनुसार=According to
 लेखाकार=Accountant
@@ -343,7 +343,7 @@
 बेलिया बड़ी=Beliya Badi
 बेलिया छोटी=Beliya Chhoti
 बेलखेड़ी=Belkhedi
-नीचे=Neeche
+नीचे=Below
 पेशकार=Bench Clerk
 ब्योहारी=Beohari
 बैरसिया=Berasia
@@ -5594,3 +5594,4 @@ Jabalpur=जबलपुर
 लोर्डगंज=Lordganj
 कालोनी=Colony
 म०प्र०=M.P.
+गोकलपुर=Gokalpur
