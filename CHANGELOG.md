@@ -3,6 +3,21 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.57] — 2026-12-03
+
+### Fixed
+- **E2H में "n" + व्यंजन:** अब अनुस्वार बनता है जब बाद में स्वर हो — `Sandeep → संदीप`,
+  `inder → इंदेर`; पर `Narendra → नरेन्द्र` (n + दो व्यंजन) पहले जैसा।
+- **"ram" उपसर्ग:** `Ramdeen → रामदीन`, `Ramkumar → रामकुमार`; `Raman → रमन`,
+  `Ramesh → रमेश` पहले जैसे।
+
+## [3.8.56] — 2026-12-03
+
+### Fixed
+- **ऐप खुल ही नहीं रहा था:** v3.8.55 में तीन-मोड वाला कोड जोड़ते समय `_deferred_startup()` और
+  `reload_dictionary()` दोनों अनजाने में हट गए थे, इसलिए शुरुआत में ही
+  `AttributeError: 'Dashboard' object has no attribute '_deferred_startup'` आता था। दोनों वापस जोड़े गए।
+
 ## [3.8.55] — 2026-12-03
 
 ### Changed

@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.55"
+    APP_VERSION = "3.8.57"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -1328,6 +1328,30 @@ class Dashboard(Gtk.Window):
                 self.dict_status.set_markup(self.t("chip_online"))
                 self.dict_status.get_style_context().remove_class("chip-ok")
                 self.dict_status.get_style_context().add_class("chip-warn")
+
+    def _deferred_startup(self):
+        """window दिखने के बाद भारी काम।"""
+        try:
+            self.reload_dictionary()
+            self.refresh_placeholder()
+        except Exception:
+            pass
+        return False
+
+    def reload_dictionary(self):
+        e2h_path = os.path.join(DICT_DIR, sdm.E2H_FILENAME)
+        h2e_path = os.path.join(DICT_DIR, sdm.H2E_FILENAME)
+
+        try:
+            self.dict_entries = {
+                "E2H": sdm.load_pairs(e2h_path),
+                "H2E": sdm.load_pairs(h2e_path),
+            }
+        except Exception:
+            self.dict_entries = {"E2H": {}, "H2E": {}}
+
+        total = len(self.dict_entries["E2H"]) + len(self.dict_entries["H2E"])
+        self.side_status.set_markup(f"{self.t('entries')}<b>{total}</b>")
 
     def on_online_toggled(self, widget):
         """settings popover का पुराना checkbox — अब मोड से जुड़ा है।"""

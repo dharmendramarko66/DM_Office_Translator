@@ -29,7 +29,7 @@ class TestE2HPhoneticEngine:
         [
             ("olkar", "ओलकर"),
             ("arjun", "अरजुन"),
-            ("inder", "इनदेर"),
+            ("inder", "इंदेर"),
             ("umesh", "उमेश"),
             ("amit", "अमित"),
             ("omprakash", "ओमप्रकाश"),

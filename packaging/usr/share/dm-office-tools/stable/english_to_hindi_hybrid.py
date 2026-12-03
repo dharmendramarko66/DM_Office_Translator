@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.55"
+    APP_VERSION = "3.8.57"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -476,6 +476,16 @@ def e2h_offline_transliterate_word(word):
     if not key:
         return word
 
+    # v3.8.57 — "ram" उपसर्ग आम तौर पर राम (Ramdeen → रामदीन,
+    # Ramkumar → रामकुमार), पर Ramesh → रमेश
+    if (
+        key.startswith("ram")
+        and len(key) > 4
+        and key[3] not in "aeiou"
+        and not key.startswith("ramesh")
+    ):
+        return "राम" + e2h_offline_transliterate_word(key[3:])
+
     # v3.8.46 — प्रत्यय पहले देखें (Vikas → विकास, Rani → रानी)
     for suffix, hindi in E2H_SUFFIXES:
         if not key.endswith(suffix) or len(key) < max(len(suffix), 3):
@@ -591,9 +601,11 @@ def e2h_offline_transliterate_word(word):
 
             # v3.8.48 — "n" + व्यंजन + स्वर → अनुस्वार (ं):
             # Kansa → कंसा, Sansa → संसा। nd/nt में नहीं (Narendra → नरेन्द्र)।
-            if first == "n" and second and second not in ("d", "t"):
+            if first == "n" and second:
                 after_second = i + len(second)
                 nxt = key[after_second] if after_second < len(key) else ""
+                # v3.8.57 — n + एक व्यंजन + स्वर → अनुस्वार (Sandeep → संदीप),
+                # पर n + दो व्यंजन (ndr) में नहीं (Narendra → नरेन्द्र)
                 if not nxt or nxt in vowels:
                     syllables.append(("closed", "ं"))
                     continue
