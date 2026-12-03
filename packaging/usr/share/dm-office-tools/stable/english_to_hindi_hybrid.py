@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.47"
+    APP_VERSION = "3.8.48"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -556,6 +556,15 @@ def e2h_offline_transliterate_word(word):
 
             # Special Roman-Hindi clusters which are one onset.
             second = get_consonant(i)
+
+            # v3.8.48 — "n" + व्यंजन + स्वर → अनुस्वार (ं):
+            # Kansa → कंसा, Sansa → संसा। nd/nt में नहीं (Narendra → नरेन्द्र)।
+            if first == "n" and second and second not in ("d", "t"):
+                after_second = i + len(second)
+                nxt = key[after_second] if after_second < len(key) else ""
+                if not nxt or nxt in vowels:
+                    syllables.append(("closed", "ं"))
+                    continue
 
             if second:
                 candidate = first + second
