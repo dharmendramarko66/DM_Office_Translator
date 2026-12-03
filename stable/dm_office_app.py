@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.54"
+    APP_VERSION = "3.8.55"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -38,6 +38,8 @@ DICT_DIR = os.path.join(USER_DATA_DIR, "dictionary")
 ONLINE_MARKER = os.path.join(USER_DATA_DIR, "transliteration_mode")
 # v3.8.52 — ऑफलाइन-ओनली मोड का marker (इंजन भी यही फ़ाइल देखते हैं)
 OFFLINE_ONLY_MARKER = os.path.join(USER_DATA_DIR, "offline_mode")
+# v3.8.55 — तीन स्पष्ट मोड
+DICT_ONLINE_MARKER = os.path.join(USER_DATA_DIR, "dict_online_mode")
 
 ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
@@ -68,6 +70,9 @@ STRINGS = {
     "dir_h2e": {"hi": "Hindi → English", "en": "Hindi → English"},
     "online": {"hi": "Online Mode (Google)", "en": "Online Mode (Google)"},
     "offline_only": {"hi": "ऑफलाइन-ओनली", "en": "Offline-only"},
+    "mode_online": {"hi": "ऑनलाइन मोड", "en": "Online mode"},
+    "mode_dict_online": {"hi": "डिस्कनरी + ऑनलाइन", "en": "Dictionary + Online"},
+    "mode_dict_offline": {"hi": "डिस्कनरी + ऑफलाइन", "en": "Dictionary + Offline"},
     "chip_ready": {"hi": "✔ Offline Dictionary Ready", "en": "✔ Offline Dictionary Ready"},
     "chip_online": {"hi": "🌐 Online mode", "en": "🌐 Online mode"},
     "input_title": {"hi": "Input Text / लिखें", "en": "Input Text"},
@@ -818,18 +823,39 @@ class Dashboard(Gtk.Window):
         self.rb_e2h.connect("toggled", self.on_direction_changed)
         self.rb_h2e.connect("toggled", self.on_direction_changed)
 
-        self.rb_online = Gtk.CheckButton(label=self.t("online"))
-        self.rb_online.connect("toggled", self.on_online_toggled)
-
-        # v3.8.52 — ऑफलाइन-ओनली का बटन, Online Mode के ठीक बाजू में
-        self.rb_offline = Gtk.CheckButton(label=self.t("offline_only"))
-        self.rb_offline.set_tooltip_text(
-            "ऑफलाइन-ओनली: कोई network उपयोग नहीं — सिर्फ़ dictionary और offline नियम"
+        # v3.8.55 — तीन स्पष्ट मोड, एक साथ सिर्फ़ एक चलेगा
+        self.rb_mode_online = Gtk.RadioButton.new_with_label_from_widget(
+            None, self.t("mode_online")
         )
-        self.rb_offline.set_active(os.path.exists(OFFLINE_ONLY_MARKER))
-        self.rb_offline.connect("toggled", self.on_offline_only_toggled)
+        self.rb_mode_online.set_tooltip_text(
+            "dictionary पूरी तरह skip — पूरा पाठ Google से अनुवाद"
+        )
+        self.rb_mode_dict_online = Gtk.RadioButton.new_with_label_from_widget(
+            self.rb_mode_online, self.t("mode_dict_online")
+        )
+        self.rb_mode_dict_online.set_tooltip_text(
+            "dictionary पहले, जो शब्द न मिलें वे Google से"
+        )
+        self.rb_mode_dict_offline = Gtk.RadioButton.new_with_label_from_widget(
+            self.rb_mode_online, self.t("mode_dict_offline")
+        )
+        self.rb_mode_dict_offline.set_tooltip_text(
+            "dictionary पहले, बाकी offline नियमों से — कोई network नहीं"
+        )
 
-        for widget in (self.rb_e2h, self.rb_h2e, self.rb_online, self.rb_offline):
+        current = self.current_mode_name()
+        if current == "online":
+            self.rb_mode_online.set_active(True)
+        elif current == "dict_online":
+            self.rb_mode_dict_online.set_active(True)
+        else:
+            self.rb_mode_dict_offline.set_active(True)
+
+        for widget in (self.rb_mode_online, self.rb_mode_dict_online, self.rb_mode_dict_offline):
+            widget.connect("toggled", self.on_mode_selected)
+
+        for widget in (self.rb_e2h, self.rb_h2e, self.rb_mode_online,
+                       self.rb_mode_dict_online, self.rb_mode_dict_offline):
             bar.pack_start(widget, False, False, 0)
 
         self.dict_status = Gtk.Label()
@@ -1200,117 +1226,115 @@ class Dashboard(Gtk.Window):
     def set_status(self, text):
         self.status_label.set_markup(f"<span>● {text}</span>")
 
-    def mode_summary(self):
-        """v3.8.54 — अभी कौन सा मोड चल रहा है, एक पंक्ति में।"""
+    def current_mode_name(self):
+        """v3.8.55 — अभी कौन सा मोड चल रहा है (online / dict_online / dict_offline)।"""
         if os.path.exists(ONLINE_MARKER):
-            return "मोड: Online (Google)"
-        if os.path.exists(OFFLINE_ONLY_MARKER):
-            return "मोड: ऑफलाइन-ओनली"
-        if os.path.exists(os.path.join(USER_DATA_DIR, "online_transliteration")):
-            return "मोड: Dictionary + Google Input Tools"
-        return "मोड: Dictionary (पूरा offline)"
+            return "online"
+        if os.path.exists(DICT_ONLINE_MARKER):
+            return "dict_online"
+        return "dict_offline"
 
-    def refresh_online_state(self):
-        active = os.path.exists(ONLINE_MARKER)
-        offline_only = os.path.exists(OFFLINE_ONLY_MARKER)
+    def mode_summary(self):
+        """footer में दिखने वाली एक पंक्ति।"""
+        mode = self.current_mode_name()
+        if mode == "online":
+            return "मोड: ऑनलाइन (Google)"
+        if mode == "dict_online":
+            return "मोड: डिस्कनरी + ऑनलाइन"
+        return "मोड: डिस्कनरी + ऑफलाइन"
 
-        self.rb_online.handler_block_by_func(self.on_online_toggled)
-        self.rb_online.set_active(active)
-        self.rb_online.handler_unblock_by_func(self.on_online_toggled)
+    def write_mode(self, mode):
+        """तीनों में से एक मोड सेट करें — बाकी markers हटा दें।"""
+        os.makedirs(USER_DATA_DIR, exist_ok=True)
 
-        # v3.8.54 — ऑफलाइन-ओनली का टिक भी मौजूदा स्थिति दिखाए
-        if getattr(self, "rb_offline", None):
-            self.rb_offline.handler_block_by_func(self.on_offline_only_toggled)
-            self.rb_offline.set_active(offline_only)
-            self.rb_offline.handler_unblock_by_func(self.on_offline_only_toggled)
+        targets = {
+            "online": ONLINE_MARKER,
+            "dict_online": DICT_ONLINE_MARKER,
+            "dict_offline": OFFLINE_ONLY_MARKER,
+        }
 
-        self.online_label.set_markup(f"<span>{self.mode_summary()}</span>")
+        for name, path in targets.items():
+            try:
+                if name == mode:
+                    with io.open(path, "w", encoding="utf-8"):
+                        pass
+                elif os.path.exists(path):
+                    os.remove(path)
+            except OSError:
+                self.set_status(f"मोड बदला नहीं जा सका: {name}")
+                return False
 
-        if active:
-            self.dict_status.set_markup(self.t("chip_online"))
-            self.dict_status.get_style_context().remove_class("chip-ok")
-            self.dict_status.get_style_context().add_class("chip-warn")
-        else:
-            self.dict_status.set_markup(self.t("chip_ready"))
-            self.dict_status.get_style_context().remove_class("chip-warn")
-            self.dict_status.get_style_context().add_class("chip-ok")
+        # Google Input Tools का पुराना opt-in हटा दें (अब मोड से तय होता है)
+        legacy = os.path.join(USER_DATA_DIR, "online_transliteration")
+        if mode != "dict_online" and os.path.exists(legacy):
+            try:
+                os.remove(legacy)
+            except OSError:
+                pass
 
-    def _deferred_startup(self):
-        """window दिखने के बाद भारी काम।"""
-        try:
-            self.reload_dictionary()
-            self.refresh_placeholder()
-        except Exception:
-            pass
-        return False
+        return True
 
-    def reload_dictionary(self):
-        e2h_path = os.path.join(DICT_DIR, sdm.E2H_FILENAME)
-        h2e_path = os.path.join(DICT_DIR, sdm.H2E_FILENAME)
-
-        try:
-            self.dict_entries = {
-                "E2H": sdm.load_pairs(e2h_path),
-                "H2E": sdm.load_pairs(h2e_path),
-            }
-        except Exception:
-            self.dict_entries = {"E2H": {}, "H2E": {}}
-
-        total = len(self.dict_entries["E2H"]) + len(self.dict_entries["H2E"])
-        self.side_status.set_markup(f"{self.t('entries')}<b>{total}</b>")
-
-    # ------------------------------------------------------------
-    # actions
-    # ------------------------------------------------------------
-    def on_online_toggled(self, widget):
-        enabled = widget.get_active()
-        try:
-            os.makedirs(USER_DATA_DIR, exist_ok=True)
-            if enabled:
-                with io.open(ONLINE_MARKER, "w", encoding="utf-8"):
-                    pass
-            elif os.path.exists(ONLINE_MARKER):
-                os.remove(ONLINE_MARKER)
-        except OSError:
-            self.set_status("Online mode बदला नहीं जा सका")
+    def on_mode_selected(self, widget):
+        """रेडियो बटन से मोड चुना गया।"""
+        if not widget.get_active():
             return
 
-        if enabled and getattr(self, "rb_offline", None) and self.rb_offline.get_active():
-            self.rb_offline.set_active(False)
+        if widget is self.rb_mode_online:
+            mode = "online"
+        elif widget is self.rb_mode_dict_online:
+            mode = "dict_online"
+        else:
+            mode = "dict_offline"
+
+        if not self.write_mode(mode):
+            return
 
         self.refresh_online_state()
-        self.set_status(
-            ("✔ Online mode चालू — " if enabled else "Online mode बंद — ")
-            + self.mode_summary()
-        )
+        self.set_status("✔ " + self.mode_summary())
         self.retranslate_now()
 
-    def on_offline_only_toggled(self, widget):
-        """v3.8.52 — ऑफलाइन-ओनली मोड चालू/बंद।"""
-        enabled = widget.get_active()
+    def refresh_online_state(self):
+        """तीनों रेडियो और footer को मौजूदा स्थिति से मिलाएँ।"""
+        mode = self.current_mode_name()
 
-        try:
-            os.makedirs(USER_DATA_DIR, exist_ok=True)
-            if enabled:
-                with io.open(OFFLINE_ONLY_MARKER, "w", encoding="utf-8"):
-                    pass
-            elif os.path.exists(OFFLINE_ONLY_MARKER):
-                os.remove(OFFLINE_ONLY_MARKER)
-        except OSError:
-            self.set_status("ऑफलाइन-ओनली मोड बदला नहीं जा सका")
-            return
-
-        # ऑफलाइन-ओनली और Online Mode एक साथ नहीं चल सकते
-        if enabled and self.rb_online.get_active():
-            self.rb_online.set_active(False)
-
-        self.refresh_online_state()
-        self.set_status(
-            ("✔ ऑफलाइन-ओनली चालू — कोई network उपयोग नहीं होगा"
-             if enabled
-             else "ऑफलाइन-ओनली बंद")
-            + "  |  " + self.mode_summary()
+        mapping = (
+            (getattr(self, "rb_mode_online", None), "online"),
+            (getattr(self, "rb_mode_dict_online", None), "dict_online"),
+            (getattr(self, "rb_mode_dict_offline", None), "dict_offline"),
         )
+
+        for widget, name in mapping:
+            if widget is None:
+                continue
+            widget.handler_block_by_func(self.on_mode_selected)
+            widget.set_active(name == mode)
+            widget.handler_unblock_by_func(self.on_mode_selected)
+
+        # पुराना settings popover checkbox (अगर मौजूद हो)
+        if getattr(self, "rb_online", None) is not None:
+            self.rb_online.handler_block_by_func(self.on_online_toggled)
+            self.rb_online.set_active(mode == "online")
+            self.rb_online.handler_unblock_by_func(self.on_online_toggled)
+
+        if getattr(self, "online_label", None) is not None:
+            self.online_label.set_markup(f"<span>{self.mode_summary()}</span>")
+
+        if getattr(self, "dict_status", None) is not None:
+            if mode == "dict_offline":
+                self.dict_status.set_markup(self.t("chip_ready"))
+                self.dict_status.get_style_context().remove_class("chip-warn")
+                self.dict_status.get_style_context().add_class("chip-ok")
+            else:
+                self.dict_status.set_markup(self.t("chip_online"))
+                self.dict_status.get_style_context().remove_class("chip-ok")
+                self.dict_status.get_style_context().add_class("chip-warn")
+
+    def on_online_toggled(self, widget):
+        """settings popover का पुराना checkbox — अब मोड से जुड़ा है।"""
+        enabled = widget.get_active()
+        self.write_mode("online" if enabled else "dict_offline")
+        self.refresh_online_state()
+        self.set_status("✔ " + self.mode_summary())
         self.retranslate_now()
 
     def retranslate_now(self):

@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.54"
+    APP_VERSION = "3.8.55"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -87,6 +87,11 @@ def offline_only_mode():
 # ---------------------------------------------------------
 
 CLIPBOARD_NOTES_SHOWN = False
+
+
+def dict_online_mode():
+    """v3.8.55 — मोड 2: डिस्कनरी + ऑनलाइन (बचे शब्द Google से)।"""
+    return os.path.isfile(os.path.join(USER_DATA_DIR, "dict_online_mode"))
 
 
 def online_transliteration_enabled():
@@ -917,7 +922,9 @@ def translate(text):
 
     offline = offline_only_mode()
     # v3.8.50 — Google Input Tools अब सिर्फ़ साफ़ अनुमति (opt-in) पर
-    online_translit = online_transliteration_enabled() and not offline
+    online_translit = (
+        dict_online_mode() or online_transliteration_enabled()
+    ) and not offline
     online_used = False
 
     if pending and online_translit and not skip_dictionary:

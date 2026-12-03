@@ -33,7 +33,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.54"
+    APP_VERSION = "3.8.55"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -92,6 +92,11 @@ def transliteration_mode():
     return os.path.isfile(
         os.path.join(USER_DATA_DIR, "transliteration_mode")
     )
+
+
+def dict_online_mode():
+    """v3.8.55 — मोड 2: डिस्कनरी + ऑनलाइन (बचे शब्द Google से)।"""
+    return os.path.isfile(os.path.join(USER_DATA_DIR, "dict_online_mode"))
 
 
 def offline_only_mode():
@@ -685,7 +690,7 @@ def translate(text):
     online_results = {}
 
     if (
-        skip_dictionary
+        (skip_dictionary or dict_online_mode())
         and has_unresolved_hindi
         and not offline
         and not google_temporarily_disabled

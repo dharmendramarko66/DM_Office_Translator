@@ -1,81 +1,69 @@
 #!/bin/bash
 # ------------------------------------------------------------------
-# DM Office Translator — मोड देखें / बदलें (v3.8.51)
+# DM Office Translator — मोड देखें / बदलें (v3.8.55)
 #
-#   dm-office-tools-mode              → दोनों मोड की स्थिति
-#   dm-office-tools-mode on           → ऑफलाइन-ओनली चालू
-#   dm-office-tools-mode off          → ऑफलाइन-ओनली बंद
-#   dm-office-tools-mode google on    → Google Input Tools चालू (opt-in)
-#   dm-office-tools-mode google off   → Google Input Tools बंद
+#   dm-office-tools-mode                    → तीनों मोड में से कौन चालू है
+#   dm-office-tools-mode online             → ऑनलाइन मोड (dictionary skip)
+#   dm-office-tools-mode dict-online        → डिस्कनरी + ऑनलाइन
+#   dm-office-tools-mode dict-offline       → डिस्कनरी + ऑफलाइन (कोई network नहीं)
 # ------------------------------------------------------------------
 
 DATA_DIR="$HOME/.dm_office_tools"
-OFFLINE_MARKER="$DATA_DIR/offline_mode"
-GOOGLE_MARKER="$DATA_DIR/online_transliteration"
+ONLINE="$DATA_DIR/transliteration_mode"
+DICT_ONLINE="$DATA_DIR/dict_online_mode"
+OFFLINE="$DATA_DIR/offline_mode"
+LEGACY_GOOGLE="$DATA_DIR/online_transliteration"
 
 mkdir -p "$DATA_DIR" 2>/dev/null
 
+current_mode() {
+    if [ -f "$ONLINE" ]; then echo "online"; return; fi
+    if [ -f "$DICT_ONLINE" ]; then echo "dict-online"; return; fi
+    echo "dict-offline"
+}
+
+set_mode() {
+    rm -f "$ONLINE" "$DICT_ONLINE" "$OFFLINE" "$LEGACY_GOOGLE"
+    case "$1" in
+        online)       touch "$ONLINE" ;;
+        dict-online)  touch "$DICT_ONLINE" ;;
+        dict-offline) touch "$OFFLINE" ;;
+    esac
+}
+
 show_status() {
+    MODE="$(current_mode)"
     echo "=========================================="
-    echo " DM Office Translator — मोड की स्थिति"
+    echo " DM Office Translator — मोड"
     echo "=========================================="
-
-    if [ -f "$OFFLINE_MARKER" ]; then
-        echo " ऑफलाइन-ओनली मोड : चालू  (कोई network उपयोग नहीं)"
-    else
-        echo " ऑफलाइन-ओनली मोड : बंद"
-    fi
-
-    if [ -f "$GOOGLE_MARKER" ]; then
-        echo " Google Input Tools : चालू (opt-in)"
-    else
-        echo " Google Input Tools : बंद  (default)"
-    fi
-
-    if [ -n "${SOHT_OFFLINE:-}" ]; then
-        echo " SOHT_OFFLINE env   : $SOHT_OFFLINE"
-    fi
-    if [ -n "${SOHT_ONLINE_TRANSLIT:-}" ]; then
-        echo " SOHT_ONLINE_TRANSLIT env : $SOHT_ONLINE_TRANSLIT"
-    fi
-
+    case "$MODE" in
+        online)       echo " चालू मोड : ऑनलाइन (Google) — dictionary skip" ;;
+        dict-online)  echo " चालू मोड : डिस्कनरी + ऑनलाइन (बचे शब्द Google से)" ;;
+        dict-offline) echo " चालू मोड : डिस्कनरी + ऑफलाइन (कोई network नहीं)" ;;
+    esac
     echo
     echo " बदलने के लिए:"
-    echo "   dm-office-tools-mode on|off"
-    echo "   dm-office-tools-mode google on|off"
+    echo "   dm-office-tools-mode online"
+    echo "   dm-office-tools-mode dict-online"
+    echo "   dm-office-tools-mode dict-offline"
     echo "=========================================="
 }
 
 case "${1:-status}" in
-    status|"")
+    status|"")   show_status ;;
+    online|dict-online|dict-offline)
+        set_mode "$1"
+        echo "✔ मोड बदला गया:"
         show_status
         ;;
-    on)
-        touch "$OFFLINE_MARKER"
-        echo "✔ ऑफलाइन-ओनली मोड चालू — अब कोई network उपयोग नहीं होगा।"
-        ;;
-    off)
-        rm -f "$OFFLINE_MARKER"
-        echo "✔ ऑफलाइन-ओनली मोड बंद।"
-        ;;
+    on)          set_mode dict-offline; echo "✔ डिस्कनरी + ऑफलाइन (पुराना 'on' रूप)" ;;
+    off)         set_mode dict-offline; echo "✔ डिस्कनरी + ऑफलाइन" ;;
     google)
-        case "${2:-}" in
-            on)
-                touch "$GOOGLE_MARKER"
-                echo "✔ Google Input Tools चालू (opt-in)।"
-                ;;
-            off)
-                rm -f "$GOOGLE_MARKER"
-                echo "✔ Google Input Tools बंद।"
-                ;;
-            *)
-                echo "उपयोग: dm-office-tools-mode google on|off"
-                exit 1
-                ;;
-        esac
+        echo "ℹ️  अलग Google Input Tools स्विच अब नहीं है —"
+        echo "    इसके लिए मोड 2 चुनें: dm-office-tools-mode dict-online"
         ;;
     *)
-        echo "उपयोग: dm-office-tools-mode [status|on|off|google on|google off]"
+        echo "उपयोग: dm-office-tools-mode [online|dict-online|dict-offline]"
         exit 1
         ;;
 esac
