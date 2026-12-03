@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.45"
+    APP_VERSION = "3.8.46"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -418,6 +418,24 @@ def letter_code_to_hindi(token):
     return f"{hindi}{sep}{digits}"
 
 
+# v3.8.46 — आम नाम/पद के अंत जो अक्सर गलत बनते थे
+E2H_SUFFIXES = (
+    ("kumar", "कुमार"),
+    ("prasad", "प्रसाद"),
+    ("rani", "रानी"),
+    ("devi", "देवी"),
+    ("chand", "चंद"),
+    ("nath", "नाथ"),
+    ("bai", "बाई"),
+    ("lal", "लाल"),
+    ("das", "दास"),
+    ("as", "ास"),      # Vikas → विकास, Kailas → कैलास
+    ("esh", "ेश"),
+    ("endra", "ेन्द्र"),
+    ("indra", "ीन्द्र"),
+)
+
+
 def e2h_offline_transliterate_word(word):
     """Offline Roman Hindi/Urdu → Devanagari phonetic fallback।"""
 
@@ -425,6 +443,17 @@ def e2h_offline_transliterate_word(word):
 
     if not key:
         return word
+
+    # v3.8.46 — प्रत्यय पहले देखें (Vikas → विकास, Rani → रानी)
+    for suffix, hindi in E2H_SUFFIXES:
+        if not key.endswith(suffix) or len(key) < max(len(suffix), 3):
+            continue
+        stem = key[: -len(suffix)]
+        if not stem:
+            return hindi
+        if stem.endswith(("a", "e", "i", "o", "u")) and suffix[0] in "aeiou":
+            continue
+        return e2h_offline_transliterate_word(stem) + hindi
 
     # v3.8.42 — "-indra/-endra" वाले नाम: Ravindra → रवीन्द्र,
     # Narendra → नरेन्द्र, Devendra → देवेन्द्र।
