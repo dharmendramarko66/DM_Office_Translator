@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.51"
+    APP_VERSION = "3.8.52"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -36,6 +36,8 @@ import smart_dictionary_manager as sdm
 USER_DATA_DIR = os.path.expanduser("~/.dm_office_tools")
 DICT_DIR = os.path.join(USER_DATA_DIR, "dictionary")
 ONLINE_MARKER = os.path.join(USER_DATA_DIR, "transliteration_mode")
+# v3.8.52 — ऑफलाइन-ओनली मोड का marker (इंजन भी यही फ़ाइल देखते हैं)
+OFFLINE_ONLY_MARKER = os.path.join(USER_DATA_DIR, "offline_mode")
 
 ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
@@ -65,6 +67,7 @@ STRINGS = {
     "dir_e2h": {"hi": "English → Hindi", "en": "English → Hindi"},
     "dir_h2e": {"hi": "Hindi → English", "en": "Hindi → English"},
     "online": {"hi": "Online Mode (Google)", "en": "Online Mode (Google)"},
+    "offline_only": {"hi": "ऑफलाइन-ओनली", "en": "Offline-only"},
     "chip_ready": {"hi": "✔ Offline Dictionary Ready", "en": "✔ Offline Dictionary Ready"},
     "chip_online": {"hi": "🌐 Online mode", "en": "🌐 Online mode"},
     "input_title": {"hi": "Input Text / लिखें", "en": "Input Text"},
@@ -818,7 +821,15 @@ class Dashboard(Gtk.Window):
         self.rb_online = Gtk.CheckButton(label=self.t("online"))
         self.rb_online.connect("toggled", self.on_online_toggled)
 
-        for widget in (self.rb_e2h, self.rb_h2e, self.rb_online):
+        # v3.8.52 — ऑफलाइन-ओनली का बटन, Online Mode के ठीक बाजू में
+        self.rb_offline = Gtk.CheckButton(label=self.t("offline_only"))
+        self.rb_offline.set_tooltip_text(
+            "ऑफलाइन-ओनली: कोई network उपयोग नहीं — सिर्फ़ dictionary और offline नियम"
+        )
+        self.rb_offline.set_active(os.path.exists(OFFLINE_ONLY_MARKER))
+        self.rb_offline.connect("toggled", self.on_offline_only_toggled)
+
+        for widget in (self.rb_e2h, self.rb_h2e, self.rb_online, self.rb_offline):
             bar.pack_start(widget, False, False, 0)
 
         self.dict_status = Gtk.Label()
@@ -1249,8 +1260,36 @@ class Dashboard(Gtk.Window):
             self.set_status("Online mode बदला नहीं जा सका")
             return
 
+        if enabled and getattr(self, "rb_offline", None) and self.rb_offline.get_active():
+            self.rb_offline.set_active(False)
+
         self.refresh_online_state()
         self.set_status("Online mode चालू" if enabled else "Online mode बंद")
+
+    def on_offline_only_toggled(self, widget):
+        """v3.8.52 — ऑफलाइन-ओनली मोड चालू/बंद।"""
+        enabled = widget.get_active()
+
+        try:
+            os.makedirs(USER_DATA_DIR, exist_ok=True)
+            if enabled:
+                with io.open(OFFLINE_ONLY_MARKER, "w", encoding="utf-8"):
+                    pass
+            elif os.path.exists(OFFLINE_ONLY_MARKER):
+                os.remove(OFFLINE_ONLY_MARKER)
+        except OSError:
+            self.set_status("ऑफलाइन-ओनली मोड बदला नहीं जा सका")
+            return
+
+        # ऑफलाइन-ओनली और Online Mode एक साथ नहीं चल सकते
+        if enabled and self.rb_online.get_active():
+            self.rb_online.set_active(False)
+
+        self.set_status(
+            "✔ ऑफलाइन-ओनली चालू — कोई network उपयोग नहीं होगा"
+            if enabled
+            else "ऑफलाइन-ओनली बंद"
+        )
 
     def on_direction_changed(self, widget):
         if not widget.get_active():
