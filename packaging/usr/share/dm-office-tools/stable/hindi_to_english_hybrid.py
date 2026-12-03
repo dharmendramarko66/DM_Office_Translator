@@ -33,7 +33,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.43"
+    APP_VERSION = "3.8.44"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -271,10 +271,20 @@ H2E_VOWELS = {
 }
 
 H2E_MATRAS = {
-    "ा": "a", "ि": "i", "ी": "i",
-    "ु": "u", "ू": "u", "ृ": "ri",
+    "ा": "a", "ि": "i", "ी": "ee",
+    "ु": "u", "ू": "oo", "ृ": "ri",
     "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
     # v3.8.43 — ॉ (candra o मात्रा), ॅ (candra e मात्रा)
+    "ॉ": "o", "ॅ": "e",
+}
+
+# v3.8.44 — शब्द के अंत में लंबी मात्रा छोटी हो जाती है
+H2E_MATRAS_END = {
+    "ी": "i",     # रानी → Rani
+    "ू": "u",     # गुरू → Guru
+    "ा": "a",
+    "ि": "i", "ु": "u", "ृ": "ri",
+    "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
     "ॉ": "o", "ॅ": "e",
 }
 
@@ -288,77 +298,138 @@ H2E_SPECIAL = {
 H2E_HALANT = "्"
 
 
-def h2e_offline_transliterate_word(word):
-    """Offline Hindi -> Roman fallback for unresolved words।
-
-    NOTE: व्यक्तिगत शब्द/नाम (पवन, जबलपुर, ...) अब इंजन में
-    hardcoded नहीं हैं — वे dictionary फ़ाइलों में entries के
-    रूप में रखे गए हैं।"""
-
-    result = []
+def _h2e_units(word):
+    """शब्द को अक्षर-इकाइयों में तोड़ें: व्यंजन(+मात्रा/हलंत), स्वर, विशेष।"""
+    units = []
     i = 0
 
     while i < len(word):
         ch = word[i]
 
-        if ch in H2E_SPECIAL:
-            result.append(H2E_SPECIAL[ch])
-            i += 1
-            continue
-
-        if ch in H2E_VOWELS:
-            result.append(H2E_VOWELS[ch])
+        if ch == H2E_HALANT:
             i += 1
             continue
 
         if ch in H2E_CONSONANTS:
-            value = H2E_CONSONANTS[ch]
             i += 1
-
-            # Handle consonant + halant.
+            matra = None
+            halant = False
             if i < len(word) and word[i] == H2E_HALANT:
-                result.append(value)
+                halant = True
                 i += 1
-                continue
-
-            # Handle consonant + matra.
-            if i < len(word) and word[i] in H2E_MATRAS:
-                result.append(value + H2E_MATRAS[word[i]])
+            elif i < len(word) and word[i] in H2E_MATRAS:
+                matra = word[i]
                 i += 1
-                continue
-
-            # Devanagari consonants carry an inherent 'a'.
-            result.append(value + "a")
+            units.append({"kind": "cons", "ch": ch, "matra": matra, "halant": halant})
             continue
 
-        # Preserve unknown characters rather than deleting them.
-        result.append(ch)
+        if ch in H2E_VOWELS:
+            units.append({"kind": "other", "text": H2E_VOWELS[ch]})
+            i += 1
+            continue
+
+        if ch in H2E_SPECIAL:
+            units.append({"kind": "other", "text": H2E_SPECIAL[ch]})
+            i += 1
+            continue
+
+        units.append({"kind": "other", "text": ch})
         i += 1
 
-    value = "".join(result)
+    return units
 
-    # Normal Roman office spelling adjustments.
+
+def _v_sounds_w(units, index):
+    """व → w कब? जब वह हलंत वाले व्यंजन के बाद आए (स्व → sw, विश्व → Vishw)।
+
+    बाकी सब जगह व → v (विकास → Vikas, देवेन्द्र → Devendra)।
+    """
+    prev_unit = units[index - 1] if index > 0 else None
+    return bool(prev_unit and prev_unit["kind"] == "cons" and prev_unit["halant"])
+
+
+def _next_has_matra(units, index):
+    """अगला व्यंजन किसी मात्रा के साथ है? (शब्द-मध्य का 'a' हटाने के लिए)"""
+    if index + 1 >= len(units):
+        return False
+    nxt = units[index + 1]
+    return nxt["kind"] == "cons" and nxt["matra"] is not None
+
+
+def h2e_offline_transliterate_word(word):
+    """Offline Hindi → Roman (v3.8.44)।
+
+    नियम:
+      • मात्रा → स्वर: ि=i, ी=ee, ु=u, ू=oo, े=e, ै=ai, ो=o, ौ=au
+      • शब्द के अंत में ी → i, ू → u
+      • बिना मात्रा वाले व्यंजनों के बीच 'a' (कमल → Kamal)
+      • अगले व्यंजन पर मात्रा हो तो पिछला 'a' हटे (जगदीश → Jagdeesh)
+      • व → v, पर संयुक्त व्यंजन में w (स्व → sw, विश्व → Vishw)
+    """
+
+    units = _h2e_units(word)
+    parts = []
+
+    for index, unit in enumerate(units):
+        if unit["kind"] != "cons":
+            parts.append(unit["text"])
+            continue
+
+        is_last = index == len(units) - 1
+        latin = H2E_CONSONANTS[unit["ch"]]
+
+        if unit["ch"] == "व":
+            latin = "w" if _v_sounds_w(units, index) else "v"
+
+        if unit["halant"]:
+            parts.append(latin)
+            continue
+
+        if unit["matra"]:
+            # v3.8.44 — संयुक्त व्यंजन (हलंत) से पहले लंबी मात्रा छोटी:
+            # रवीन्द्र → Ravindra, पर गीता → Geeta
+            short = is_last or (
+                index + 1 < len(units)
+                and units[index + 1]["kind"] == "cons"
+                and units[index + 1]["halant"]
+            )
+            table = H2E_MATRAS_END if short else H2E_MATRAS
+            parts.append(latin + table.get(unit["matra"], H2E_MATRAS[unit["matra"]]))
+            continue
+
+        if is_last:
+            # v3.8.44 — संयुक्त व्यंजन के बाद अंत का 'a' बना रहे:
+            # पूर्ण → Purna, कृष्ण → Krishna (कमल → Kamal जैसा ही रहे)
+            prev_unit = units[index - 1] if index > 0 else None
+            glide = unit["ch"] in ("व", "य", "र", "ल")
+            if (
+                prev_unit
+                and prev_unit["kind"] == "cons"
+                and prev_unit["halant"]
+                and not glide
+            ):
+                parts.append(latin + "a")     # पूर्ण → Purna, कृष्ण → Krishna
+            else:
+                parts.append(latin)           # विश्व → Vishw
+        elif index > 0 and _next_has_matra(units, index):
+            parts.append(latin)
+        else:
+            parts.append(latin + "a")
+
+    value = "".join(parts)
+
+    # सामान्य सुधार
     value = re.sub(r"aa(?=[aeiou])", "a", value)
     value = re.sub(r"([aeiou])\1{2,}", r"\1\1", value)
-    value = re.sub(r"a\b", "", value)
 
-    value = value.replace("v", "w")
+    # पुराने सुधार (जो अब भी काम के हैं)
     value = value.replace("shvar", "shwar")
-    value = value.replace("shesh", "shesh")
     value = value.replace("jil", "jila")
 
-    # v3.8.42 — अंत में "न्द्र" का अंतिम 'a' न हटे: Narendr → Narendra
+    # नामों के अंत में "न्द्र" का अंतिम 'a'
     value = re.sub(r"(ndr|ntr|str|ktr)\b", r"\1a", value)
 
-    # v3.8.42 — नामों में "w" की जगह "v" (Devendra, Ravindra)
-    if re.search(r"(en|in)dra$", value):
-        value = value.replace("w", "v")
-
-    # Targeted common-name phonetic corrections.
-    value = value.replace("gauraw", "gaurav")
-    value = value.replace("wikas", "vikas")
-    value = value.replace("winod", "vinod")
-    value = value.replace("wijay", "vijay")
+    # आम नाम-सुधार
     value = value.replace("dharmendr", "dharmendra")
     value = value.replace("jitendr", "jitendra")
     value = value.replace("dipak", "deepak")

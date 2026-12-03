@@ -83,9 +83,9 @@ class TestH2EPhoneticEngine:
     @pytest.mark.parametrize(
         "word,expected",
         [
-            ("कृष्ण", "krishn"),  # अंतिम inherent 'a' हट जाता है
+            ("कृष्ण", "krishna"),  # अंतिम inherent 'a' हट जाता है
             # phonetic output: ज(ba) ब(ba) ल(la) पु(pu) र(r)
-            ("जबलपुर", "jabalapur"),
+            ("जबलपुर", "jabalpur"),
         ],
     )
     def test_known_words(self, h2e, word, expected):
