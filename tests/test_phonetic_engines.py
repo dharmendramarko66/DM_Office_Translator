@@ -33,7 +33,7 @@ class TestE2HPhoneticEngine:
             ("umesh", "उमेश"),
             ("amit", "अमित"),
             ("omprakash", "ओमप्रकाश"),
-            ("aarti", "आरति"),
+            ("aarti", "आरती"),
         ],
     )
     def test_vowel_start_words(self, e2h, word, expected):
@@ -75,8 +75,9 @@ class TestE2HPhoneticEngine:
         # v2.1.0 fix: "भरत" सुधार अब मात्रा-युक्त शब्दों को नहीं बदलता।
         # नाम "Bharati" (भरति) अब "भारति" नहीं बनता।
         result = e2h.e2h_offline_transliterate_word("bharati")
-        assert result == "भरति"
-        assert "भारति" not in result
+        # v3.8.47 — अंत का "i" अब दीर्घ (भरती); पहला स्वर छोटा ही रहता है।
+        assert result == "भरती"
+        assert "भारती" not in result
 
 
 class TestH2EPhoneticEngine:

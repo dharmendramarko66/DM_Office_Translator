@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.46"
+    APP_VERSION = "3.8.47"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -615,6 +615,13 @@ def e2h_offline_transliterate_word(word):
             # संयुक्त व्यंजन (चन्द्र, कृष्ण) पर नहीं — वहाँ अंत का 'a' मौन है।
             if vowel == "a" and at_end and len(onset_text) == 1:
                 matra = "ा"
+
+            # v3.8.47 — अंत का "i" दीर्घ होता है: Tilsani → तिलसनी,
+            # अंत का "u" भी: Guru → गुरू
+            if vowel == "i" and at_end:
+                matra = "ी"
+            if vowel == "u" and at_end:
+                matra = "ू"
 
             syllables.append(("syllable", onset_text, independent, matra))
             i += len(vowel)
