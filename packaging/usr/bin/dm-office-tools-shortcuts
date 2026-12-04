@@ -30,7 +30,14 @@ TRANSLIT_NAME="DM Office Translator — Online mode (skip dictionary)"
 ACTION="${1:-setup}"
 
 current_slots() {
-    gsettings get "$SCHEMA" custom-keybindings 2>/dev/null | sed "s/@as //" | tr -d "[]',"
+    # v3.8.75 — dconf से पढ़ें; वहीं से gsettings भी पढ़ता है
+    local raw
+    raw="$(dconf read "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings" 2>/dev/null)"
+    if [ -z "$raw" ]; then
+        raw="$(gsettings get "$SCHEMA" custom-keybindings 2>/dev/null)"
+    fi
+    # v3.8.75 — पहले comma को नई पंक्ति बनाएँ, वरना रास्ते आपस में चिपक जाते हैं
+    printf '%s' "$raw" | sed "s/@as //" | tr -d "[]'" | tr ',' '\n' | tr -d ' ' | grep -v '^$'
 }
 
 show_status() {
@@ -101,8 +108,23 @@ show_status() {
 find_free_index() {
     local used
     used="$(current_slots | grep -o 'custom[0-9]*' | grep -o '[0-9]*' | sort -n | tail -1)"
+    # v3.8.75 — सूची अधूरी हो तो भी दोहरा slot न बने
+    local extra
+    extra="$(dconf dump "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/" 2>/dev/null \
+        | grep -o 'custom[0-9]*' | grep -o '[0-9]*' | sort -n | tail -1)"
+    if [ -n "$extra" ] && [ "$extra" -gt "${used:-0}" ]; then
+        used="$extra"
+    fi
     used="${used:-0}"
     echo $((used + 1))
+}
+
+write_list() {
+    local joined="$1"
+    dconf write "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings" "[$joined]" 2>/dev/null || true
+    if [ -z "$(dconf read "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings" 2>/dev/null)" ]; then
+        gsettings set "$SCHEMA" custom-keybindings "[$joined]" 2>/dev/null || true
+    fi
 }
 
 set_binding() {
@@ -126,12 +148,24 @@ set_binding() {
         index="$(find_free_index)"
         slot="${BASE}/custom${index}/"
 
-        local list
-        list="$(current_slots)"
-        if [ -z "$list" ]; then
-            gsettings set "$SCHEMA" custom-keybindings "['$slot']"
-        else
-            gsettings set "$SCHEMA" custom-keybindings "[$(current_slots | sed "s#^#'#; s#$#'#" | paste -sd, | sed "s#,',#'#,g")]"
+        # v3.8.75 — सूची सुरक्षित तरीके से बनाएँ (पहले sed से बनाने में गड़बड़ होती थी)
+        local entries=()
+        for existing in $(current_slots); do
+            entries+=("'$existing'")
+        done
+        entries+=("'$slot'")
+
+        local joined
+        joined="$(IFS=,; echo "${entries[*]}")"
+
+        write_list "$joined"
+
+        # लिखने के बाद जाँचें — न मिले तो दूसरे रास्ते से लिखें
+        if ! current_slots | grep -qx "$slot"; then
+            gsettings set "$SCHEMA" custom-keybindings "[$joined]" 2>/dev/null || true
+        fi
+        if ! current_slots | grep -qx "$slot"; then
+            echo "  ⚠️  सूची में जोड़ा नहीं जा सका: $slot"
         fi
     fi
 
@@ -224,11 +258,7 @@ fix_shortcuts() {
     for slot in $keep; do
         list="${list}${list:+,}'${slot}'"
     done
-    if [ -z "$list" ]; then
-        gsettings set "$SCHEMA" custom-keybindings "@as []" 2>/dev/null || true
-    else
-        gsettings set "$SCHEMA" custom-keybindings "[$list]" 2>/dev/null || true
-    fi
+    write_list "$list"
 
     # 3) तीनों शॉर्टकट फिर से लगाएँ
     set_binding "$E2H_COMMAND" "$E2H_BINDING" "$E2H_NAME"
