@@ -33,7 +33,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.63"
+    APP_VERSION = "3.8.64"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -262,9 +262,9 @@ H2E_CONSONANTS = {
     "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
     "य": "y", "र": "r", "ल": "l", "व": "w",
     "श": "sh", "ष": "sh", "स": "s", "ह": "h",
-    "ड़": "r", "ढ़": "rh",
+    "ड़": "d", "ढ़": "dh",
     "क़": "q", "ख़": "kh", "ग़": "gh", "ज़": "z",
-    "फ़": "f", "ड़": "r", "ढ़": "rh", "ऱ": "r",
+    "फ़": "f", "ड़": "d", "ढ़": "dh", "ऱ": "r",
 }
 
 H2E_VOWELS = {
@@ -301,6 +301,35 @@ H2E_SPECIAL = {
 }
 
 H2E_HALANT = "्"
+
+
+# v3.8.64 — नुक़्ता अलग codepoint (U+093C) के रूप में आ सकता है
+NUKTA = "\u093c"
+NUKTA_MAP = {
+    "\u0915": "\u0958",  # क + ़ → क़
+    "\u0916": "\u0959",  # ख + ़ → ख़
+    "\u0917": "\u095a",  # ग + ़ → ग़
+    "\u091c": "\u095b",  # ज + ़ → ज़
+    "\u0921": "\u095c",  # ड + ़ → ड़
+    "\u0922": "\u095d",  # ढ + ़ → ढ़
+    "\u092b": "\u095e",  # फ + ़ → फ़
+    "\u092f": "\u095f",  # य + ़ → य़
+}
+
+
+def normalize_nukta(word):
+    """ड + ़ जैसे दो अक्षरों को ड़ में बदलें।"""
+    out = []
+    i = 0
+    while i < len(word):
+        ch = word[i]
+        if i + 1 < len(word) and word[i + 1] == NUKTA:
+            out.append(NUKTA_MAP.get(ch, ch))
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def _h2e_units(word):
@@ -354,11 +383,18 @@ def _v_sounds_w(units, index):
 
 
 def _next_has_matra(units, index):
-    """अगला व्यंजन किसी मात्रा के साथ है? (शब्द-मध्य का 'a' हटाने के लिए)"""
+    """अगला व्यंजन किसी मात्रा के साथ है? (शब्द-मध्य का 'a' हटाने के लिए)
+
+    v3.8.64 — अगला व्यंजन ड़/ढ़ (flap) हो तो 'a' न हटे: बड़ा → bada।
+    """
     if index + 1 >= len(units):
         return False
     nxt = units[index + 1]
-    return nxt["kind"] == "cons" and nxt["matra"] is not None
+    if nxt["kind"] != "cons":
+        return False
+    if nxt["ch"] in ("ड़", "ढ़"):
+        return False
+    return nxt["matra"] is not None
 
 
 def h2e_offline_transliterate_word(word):
@@ -372,7 +408,7 @@ def h2e_offline_transliterate_word(word):
       • व → v, पर संयुक्त व्यंजन में w (स्व → sw, विश्व → Vishw)
     """
 
-    units = _h2e_units(word)
+    units = _h2e_units(normalize_nukta(word))
     parts = []
 
     for index, unit in enumerate(units):
@@ -403,6 +439,12 @@ def h2e_offline_transliterate_word(word):
             continue
 
         if is_last:
+            # v3.8.64 — flap के बाद अंत का 'a' बना रहे: सड़क → sadak
+            prev_unit = units[index - 1] if index > 0 else None
+            if prev_unit and prev_unit["kind"] == "cons" and prev_unit["ch"] in ("ड़", "ढ़"):
+                parts.append(latin + "a")
+                continue
+
             # v3.8.44 — संयुक्त व्यंजन के बाद अंत का 'a' बना रहे:
             # पूर्ण → Purna, कृष्ण → Krishna (कमल → Kamal जैसा ही रहे)
             prev_unit = units[index - 1] if index > 0 else None
