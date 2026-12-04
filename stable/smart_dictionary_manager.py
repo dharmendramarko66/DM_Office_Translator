@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.58"
+    APP_VERSION = "3.8.59"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -33,15 +33,27 @@ CATEGORY_FILENAME = "categories.txt"
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 LATIN_RE = re.compile(r"[A-Za-z]")
 
+# v3.8.59 — सात स्पष्ट श्रेणियाँ (द्विभाषी)
 CATEGORIES = [
-    "General / सामान्य",
-    "Court / न्यायालय",
-    "Police / पुलिस",
-    "Revenue / राजस्व",
-    "Village / गाँव",
-    "Names / नाम",
-    "Office / कार्यालय",
+    "सामान्य शब्द (General Words)",
+    "पद और उपाधियां (Designations)",
+    "कार्यालय और विभाग (Offices & Departments)",
+    "स्थान और पते (Places & Addresses)",
+    "व्यक्तिगत नाम और उपनाम (Names & Surnames)",
+    "संस्थाएं और बैंक (Institutions & Banks)",
+    "संक्षिप्त रूप (Abbreviations/Acronyms)",
 ]
+
+# पुरानी श्रेणियाँ → नई श्रेणियाँ (पुराने data को बिना नुकसान मिलाने के लिए)
+CATEGORY_ALIASES = {
+    "General / सामान्य": CATEGORIES[0],
+    "Court / न्यायालय": CATEGORIES[2],
+    "Police / पुलिस": CATEGORIES[2],
+    "Revenue / राजस्व": CATEGORIES[2],
+    "Office / कार्यालय": CATEGORIES[2],
+    "Village / गाँव": CATEGORIES[3],
+    "Names / नाम": CATEGORIES[4],
+}
 
 MAX_KEY_LEN = 80
 MAX_VALUE_LEN = 120
@@ -253,7 +265,9 @@ def load_categories(dict_dir):
             for line in fh:
                 parts = line.rstrip("\n").split("\t")
                 if len(parts) == 3 and parts[1].strip():
-                    data[(parts[0].strip(), parts[1].strip())] = parts[2].strip()
+                    stored = parts[2].strip()
+                    stored = CATEGORY_ALIASES.get(stored, stored)
+                    data[(parts[0].strip(), parts[1].strip())] = stored
     except (OSError, UnicodeError):
         pass
     return data
@@ -766,7 +780,12 @@ class DictionaryPanel(Gtk.Box):
         self.btn_import = self.make_button("📥 Import", "import", self.on_import, "tool-warm")
         self.btn_export = self.make_button("📤 Export", "export", self.on_export, "tool-red")
         self.btn_backup = self.make_button("🗄 Backups", "backup", self.on_backups, "tool-warm")
-        for button in (self.btn_bulk, self.btn_import, self.btn_export, self.btn_backup):
+        # v3.8.59 — पहले से मौजूद शब्दों को श्रेणी में बाँटें
+        self.btn_classify = self.make_button(
+            "🏷 श्रेणी बाँटें", "classify", self.on_classify_all, "tool"
+        )
+        for button in (self.btn_bulk, self.btn_import, self.btn_export,
+                       self.btn_backup, self.btn_classify):
             tools.pack_start(button, True, True, 0)
         tools_card.pack_start(tools, False, False, 0)
         outer.pack_start(tools_card, False, False, 0)
@@ -875,6 +894,32 @@ class DictionaryPanel(Gtk.Box):
     def on_search_changed(self, _widget):
         self.update_suggestions()
 
+    def completion_signature(self):
+        """दोनों dictionary फ़ाइलों की mtime+size — बदलाव जाँचने के लिए।"""
+        parts = []
+        for path in (self.e2h_dict_file, self.h2e_dict_file):
+            try:
+                stat = os.stat(path)
+                parts.append((path, int(stat.st_mtime), stat.st_size))
+            except OSError:
+                parts.append((path, 0, 0))
+        return tuple(parts)
+
+    def note_key(self, key):
+        """v3.8.59 — नया शब्द जोड़ने पर पूरा model दोबारा न बनाएँ।"""
+        if not key:
+            return
+        key_mode = getattr(self, "key_mode", None)
+        if key_mode is None:
+            return
+        if key in key_mode:
+            return
+        key_mode[key] = self.current_mode
+        keys = getattr(self, "all_keys", [])
+        keys.append(key)
+        keys.sort()
+        self.all_keys = keys
+
     def refresh_completion_model(self):
         """दोनों dictionary के शब्द याद रखें (v3.8.42)।
 
@@ -882,6 +927,14 @@ class DictionaryPanel(Gtk.Box):
         हिन्दी शब्द खोजने पर सुझाव नहीं आते थे। अब E2H (अंग्रेज़ी) और
         H2E (हिन्दी) — दोनों के keys सुझाव में हैं।
         """
+        signature = self.completion_signature()
+        if (
+            getattr(self, "_completion_signature", None) == signature
+            and getattr(self, "key_mode", None) is not None
+        ):
+            self.suggestion_store.clear()
+            return
+
         key_mode = {}
         for mode, path in (("E2H", self.e2h_dict_file), ("H2E", self.h2e_dict_file)):
             try:
@@ -895,6 +948,7 @@ class DictionaryPanel(Gtk.Box):
 
         self.key_mode = key_mode
         self.all_keys = sorted(key_mode)
+        self._completion_signature = signature
         self.suggestion_store.clear()
 
     def completion_match(self, _completion, _key, _tree_iter, _data=None):
@@ -1064,6 +1118,7 @@ class DictionaryPanel(Gtk.Box):
                 return
 
             self.store_category(first)
+            self.note_key(first)          # v3.8.59 — बिना पूरा model बनाए
             self.clear_fields()
             self.status_label.set_markup(
                 "<span weight='bold' foreground='#27ae60'>✔ नया शब्द जुड़ गया</span>"
@@ -1108,6 +1163,7 @@ class DictionaryPanel(Gtk.Box):
             return
 
         self.store_category(first)
+        self.note_key(first)
         self.original_key = None
         self.clear_fields()
         self.update_suggestions()
@@ -1182,6 +1238,19 @@ class DictionaryPanel(Gtk.Box):
         hint.set_line_wrap(True)
         box.pack_start(hint, False, False, 8)
 
+        # v3.8.59 — एक साथ जोड़ते समय भी श्रेणी चुनें
+        cat_row = Gtk.Box(spacing=8)
+        cat_label = Gtk.Label(label="श्रेणी (Category):")
+        cat_row.pack_start(cat_label, False, False, 0)
+
+        bulk_category = Gtk.ComboBoxText()
+        for category in CATEGORIES:
+            bulk_category.append_text(category)
+        bulk_category.set_active(0)
+        bulk_category.set_hexpand(True)
+        cat_row.pack_start(bulk_category, True, True, 0)
+        box.pack_start(cat_row, False, False, 4)
+
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         view = Gtk.TextView()
@@ -1191,6 +1260,7 @@ class DictionaryPanel(Gtk.Box):
 
         dialog.show_all()
         response = dialog.run()
+        chosen_category = bulk_category.get_active_text() or CATEGORIES[0]
         text = view.get_buffer().get_text(
             view.get_buffer().get_start_iter(),
             view.get_buffer().get_end_iter(),
@@ -1212,6 +1282,15 @@ class DictionaryPanel(Gtk.Box):
         self.push_undo()
         self.backup_before_change()
 
+        # चुनी हुई श्रेणी याद रखें (नीचे जोड़े/बदले गए सभी शब्दों पर लगेगी)
+        def apply_bulk_category(key):
+            if not key:
+                return
+            if chosen_category == CATEGORIES[0]:
+                self.categories.pop((self.current_mode, key), None)
+            else:
+                self.categories[(self.current_mode, key)] = chosen_category
+
         # 1) जो शब्द dictionary में नहीं हैं — वे सीधे जुड़ जाते हैं।
         added = 0
         unchanged = 0
@@ -1221,6 +1300,7 @@ class DictionaryPanel(Gtk.Box):
             existing = find_case_insensitive(self.dictionary, key)
             if existing is None:
                 self.dictionary[key] = value
+                apply_bulk_category(key)
                 added += 1
             elif self.dictionary[existing] == value:
                 unchanged += 1  # पहले से वही meaning — अपने आप छोड़ा गया
@@ -1237,6 +1317,7 @@ class DictionaryPanel(Gtk.Box):
         for key, value in duplicates:
             if bulk_choice == "overwrite":
                 self.dictionary[key] = value
+                apply_bulk_category(key)
                 overwritten += 1
                 continue
             if bulk_choice == "skip":
@@ -1249,11 +1330,13 @@ class DictionaryPanel(Gtk.Box):
 
             if choice == "overwrite":
                 self.dictionary[key] = value
+                apply_bulk_category(key)
                 overwritten += 1
             elif choice == "skip":
                 skipped += 1
             elif choice == "overwrite_all":
                 self.dictionary[key] = value
+                apply_bulk_category(key)
                 overwritten += 1
                 bulk_choice = "overwrite"
             else:  # skip_all (या dialog बंद) — बाकी सब छोड़ दें
@@ -1262,6 +1345,11 @@ class DictionaryPanel(Gtk.Box):
 
         if not self.save_dictionary():
             return
+
+        try:
+            save_categories(self.dict_dir, self.categories)
+        except OSError:
+            pass
 
         total_valid = added + unchanged + overwritten + skipped
         message = (
@@ -1278,6 +1366,107 @@ class DictionaryPanel(Gtk.Box):
             )
         self.show_message(Gtk.MessageType.INFO, "Bulk Add", message)
         self.load_dictionary()
+
+    def guess_category(self, key, value):
+        """v3.8.59 — शब्द देखकर श्रेणी का अनुमान।"""
+        import re as _re
+
+        key_text = key.strip()
+        value_text = (value or "").strip()
+        blob = f"{key_text} {value_text}".lower()
+
+        # संक्षिप्त रूप: A10, MP04, S/O, W/O, SDM जैसे छोटे कोड
+        if _re.fullmatch(r"[A-Z0-9./\-]{2,10}", key_text) and any(
+            ch.isalpha() for ch in key_text
+        ) and (key_text.isupper() or "." in key_text or "/" in key_text):
+            return CATEGORIES[6]
+
+        designations = (
+            "officer", "clerk", "judge", "tehsildar", "patwari", "inspector",
+            "constable", "peon", "driver", "guard", "manager", "director",
+            "secretary", "superintendent", "munshi", "sipahi", "daroga",
+            "अधिकारी", "क्लर्क", "न्यायाधीश", "तहसीलदार", "पटवारी", "निरीक्षक",
+            "आरक्षक", "चपरासी", "चालक", "प्रबंधक", "निदेशक", "सचिव",
+        )
+        if any(word in blob for word in designations):
+            return CATEGORIES[1]
+
+        offices = (
+            "office", "department", "vibhag", "karyalay", "collectorate",
+            "court", "thana", "tehsil", "police", "municipal", "panchayat",
+            "division", "zone", "कार्यालय", "विभाग", "कलेक्ट्रेट", "न्यायालय",
+            "थाना", "तहसील", "पुलिस", "नगर पालिका", "पंचायत",
+        )
+        if any(word in blob for word in offices):
+            return CATEGORIES[2]
+
+        places = (
+            "village", "nagar", "ward", "colony", "road", "marg", "gali",
+            "mohalla", "post", "district", "zilla", "jila", "gram", "tola",
+            "basti", "chowk", "square", "park", "bagh",
+            "गाँव", "गांव", "नगर", "वार्ड", "कालोनी", "रोड", "मार्ग", "गली",
+            "मोहल्ला", "डाक", "जिला", "ग्राम", "टोला", "बस्ती", "चौक", "बाग",
+        )
+        if any(word in blob for word in places):
+            return CATEGORIES[3]
+
+        institutions = (
+            "bank", "ltd", "limited", "company", "corporation", "society",
+            "institute", "university", "college", "school", "trust",
+            "cooperative", "sahakari", "बैंक", "कंपनी", "निगम", "समिति",
+            "संस्थान", "विश्वविद्यालय", "महाविद्यालय", "स्कूल", "न्यास", "सहकारी",
+        )
+        if any(word in blob for word in institutions):
+            return CATEGORIES[5]
+
+        # एक शब्द का नाम (Ramesh, Suman) — अंत में
+        if _re.fullmatch(r"[A-Z][a-z]{2,14}", key_text):
+            return CATEGORIES[4]
+
+        return CATEGORIES[0]
+
+    def on_classify_all(self, _widget=None):
+        """पहले से मौजूद शब्दों को श्रेणी में बाँटें (जिनकी श्रेणी नहीं है)।"""
+        pending = [
+            key for key in self.dictionary
+            if (self.current_mode, key) not in self.categories
+        ]
+
+        if not pending:
+            self.show_message(
+                Gtk.MessageType.INFO, "श्रेणी बाँटना",
+                "इस dictionary के सभी शब्दों की श्रेणी पहले से तय है।",
+            )
+            return
+
+        if not self.confirm(
+            "श्रेणी बाँटें",
+            f"इस dictionary के {len(pending)} शब्दों को श्रेणी में बाँटा जाएगा।\n\n"
+            "जिन शब्दों की श्रेणी पहले से तय है, वे नहीं बदलेंगे।",
+        ):
+            return
+
+        counts = {}
+        for key in pending:
+            category = self.guess_category(key, self.dictionary.get(key, ""))
+            self.categories[(self.current_mode, key)] = category
+            counts[category] = counts.get(category, 0) + 1
+
+        try:
+            save_categories(self.dict_dir, self.categories)
+        except OSError as exc:
+            self.show_message(
+                Gtk.MessageType.ERROR, "श्रेणी सहेजी नहीं जा सकी", str(exc)
+            )
+            return
+
+        lines = [f"• {name}: {count}" for name, count in sorted(counts.items(), key=lambda x: -x[1])]
+        self.show_message(
+            Gtk.MessageType.INFO,
+            "श्रेणी बाँट दी गई",
+            f"{len(pending)} शब्दों की श्रेणी तय हुई:\n\n" + "\n".join(lines),
+        )
+        self.update_suggestions()
 
     def ask_duplicate_action(self, key, old_value, new_value):
         """मौजूदा शब्द के लिए विकल्प: स्किप / ओवरराइट / सभी स्किप / सभी ओवरराइट।"""
