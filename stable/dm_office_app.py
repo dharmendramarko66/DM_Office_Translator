@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.66"
+    APP_VERSION = "3.8.67"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -100,8 +100,6 @@ STRINGS = {
     "tip3": {"hi": "गलती होने पर शब्द सुधारें और पुनः अनुवाद करें।",
              "en": "If something is wrong, correct the word and translate again."},
     "options_title": {"hi": "🚀 अतिरिक्त विकल्प", "en": "🚀 Extra options"},
-    "opt_copy": {"hi": "अनुवाद के बाद क्लिपबोर्ड में कॉपी करें",
-                 "en": "Copy to clipboard after translating"},
     "opt_cap": {"hi": "स्वतः कैपिटलाइजेशन", "en": "Auto capitalisation"},
     "opt_space": {"hi": "अतिरिक्त स्पेस हटाएँ", "en": "Remove extra spaces"},
     "usage_title": {"hi": "ℹ उचित उपयोग", "en": "ℹ Proper use"},
@@ -1155,6 +1153,8 @@ class Dashboard(Gtk.Window):
     # ---------------- bottom row ----------------
     def build_bottom_row(self):
         row = Gtk.Box(spacing=8)
+        # v3.8.67 — तीनों बॉक्स बराबर चौड़ाई के
+        row.set_homogeneous(True)
 
         # ---- त्वरित सुझाव ----
         tips = self.card()
@@ -1183,13 +1183,12 @@ class Dashboard(Gtk.Window):
         self.rb_auto.set_active(not os.path.exists(AUTO_DETECT_OFF_MARKER))
         self.rb_auto.connect("toggled", self.on_auto_detect_toggled)
 
-        self.opt_copy = Gtk.CheckButton(label=self.t("opt_copy"))
         self.opt_cap = Gtk.CheckButton(label=self.t("opt_cap"))
         self.opt_cap.set_active(True)
         self.opt_space = Gtk.CheckButton(label=self.t("opt_space"))
         self.opt_space.set_active(True)
 
-        for widget in (self.rb_auto, self.opt_copy, self.opt_cap, self.opt_space):
+        for widget in (self.rb_auto, self.opt_cap, self.opt_space):
             # CheckButton में set_xalign नहीं होता (v3.4.2)
             widget.set_halign(Gtk.Align.START)
             options_body.pack_start(widget, False, False, 0)
@@ -1631,11 +1630,6 @@ class Dashboard(Gtk.Window):
                 f"✔ अनुवाद तैयार — {len(unknown_words)} शब्द dictionary में नहीं हैं (लाल): "
                 + ", ".join(unknown_words[:3])
             )
-        elif self.opt_copy.get_active():
-            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-            clipboard.set_text(result, -1)
-            clipboard.store()
-            self.set_status("✔ अनुवाद तैयार और clipboard में कॉपी")
         else:
             self.set_status("✔ अनुवाद तैयार")
 
