@@ -33,7 +33,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.64"
+    APP_VERSION = "3.8.65"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -398,6 +398,19 @@ def _next_has_matra(units, index):
 
 
 def h2e_offline_transliterate_word(word):
+    """v3.8.65 — खाली जगह वाला पाठ हो तो हर शब्द अलग लिप्यंतरित करें।"""
+    if word and " " in word.strip():
+        pieces = []
+        for token in word.split(" "):
+            if token:
+                pieces.append(h2e_offline_transliterate_word(token))
+            else:
+                pieces.append("")
+        return " ".join(pieces)
+    return _h2e_transliterate_single(word)
+
+
+def _h2e_transliterate_single(word):
     """Offline Hindi → Roman (v3.8.44)।
 
     नियम:
@@ -471,7 +484,7 @@ def h2e_offline_transliterate_word(word):
 
     # पुराने सुधार (जो अब भी काम के हैं)
     value = value.replace("shvar", "shwar")
-    value = value.replace("jil", "jila")
+    # v3.8.65 — पुराना "jil" → "jila" सुधार हटाया (जिला → jilaa बन रहा था)
 
     # नामों के अंत में "न्द्र" का अंतिम 'a'
     value = re.sub(r"(ndr|ntr|str|ktr)\b", r"\1a", value)
@@ -732,7 +745,7 @@ def translate(text):
     online_results = {}
 
     if (
-        (skip_dictionary or dict_online_mode())
+        skip_dictionary          # v3.8.65 — Google सिर्फ़ Online mode में
         and has_unresolved_hindi
         and not offline
         and not google_temporarily_disabled
