@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.65"
+    APP_VERSION = "3.8.66"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -105,8 +105,12 @@ STRINGS = {
     "opt_cap": {"hi": "स्वतः कैपिटलाइजेशन", "en": "Auto capitalisation"},
     "opt_space": {"hi": "अतिरिक्त स्पेस हटाएँ", "en": "Remove extra spaces"},
     "usage_title": {"hi": "ℹ उचित उपयोग", "en": "ℹ Proper use"},
-    "usage_text": {"hi": "यह उपकरण सरकारी कार्यालयों में हिन्दी एवं अंग्रेज़ी के बीच अनुवाद हेतु उपयोगी है।",
-                   "en": "This tool is meant for Hindi ↔ English translation in government offices."},
+    "usage_text": {
+        "hi": "यह टूल विशेष रूप से निजी/शासकीय कार्यालयों में डेटा एंट्री के कार्य को "
+              "सरल, सटीक और तेज़ बनाने के उद्देश्य से विकसित किया गया है।",
+        "en": "This tool is developed to make data-entry work in private and government "
+              "offices simple, accurate and fast.",
+    },
     "exit": {"hi": "⏻ बंद करें", "en": "⏻ Exit"},
     "ready": {"hi": "● तैयार…", "en": "● Ready…"},
     "language": {"hi": "🌐 भाषा", "en": "🌐 Language"},
@@ -857,15 +861,8 @@ class Dashboard(Gtk.Window):
         for widget in (self.rb_mode_online, self.rb_mode_dict_online, self.rb_mode_dict_offline):
             widget.connect("toggled", self.on_mode_selected)
 
-        # v3.8.63 — इनपुट देखकर दिशा अपने आप बदले
-        self.rb_auto = Gtk.CheckButton(label=self.t("auto_detect"))
-        self.rb_auto.set_tooltip_text(
-            "हिन्दी लिखें/पेस्ट करें तो Hindi → English, अंग्रेज़ी लिखें तो English → Hindi"
-        )
-        self.rb_auto.set_active(not os.path.exists(AUTO_DETECT_OFF_MARKER))
-        self.rb_auto.connect("toggled", self.on_auto_detect_toggled)
-
-        for widget in (self.rb_e2h, self.rb_h2e, self.rb_auto,
+        # v3.8.66 — स्वतः भाषा पहचान अब "अतिरिक्त विकल्प" में है
+        for widget in (self.rb_e2h, self.rb_h2e,
                        self.rb_mode_online, self.rb_mode_dict_online,
                        self.rb_mode_dict_offline):
             bar.pack_start(widget, False, False, 0)
@@ -1178,13 +1175,21 @@ class Dashboard(Gtk.Window):
         options_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         options_body.set_border_width(8)
 
+        # v3.8.66 — स्वतः भाषा पहचान यहाँ (दिशा की पंक्ति से हटाकर)
+        self.rb_auto = Gtk.CheckButton(label=self.t("auto_detect"))
+        self.rb_auto.set_tooltip_text(
+            "हिन्दी लिखें/पेस्ट करें तो Hindi → English, अंग्रेज़ी लिखें तो English → Hindi"
+        )
+        self.rb_auto.set_active(not os.path.exists(AUTO_DETECT_OFF_MARKER))
+        self.rb_auto.connect("toggled", self.on_auto_detect_toggled)
+
         self.opt_copy = Gtk.CheckButton(label=self.t("opt_copy"))
         self.opt_cap = Gtk.CheckButton(label=self.t("opt_cap"))
         self.opt_cap.set_active(True)
         self.opt_space = Gtk.CheckButton(label=self.t("opt_space"))
         self.opt_space.set_active(True)
 
-        for widget in (self.opt_copy, self.opt_cap, self.opt_space):
+        for widget in (self.rb_auto, self.opt_copy, self.opt_cap, self.opt_space):
             # CheckButton में set_xalign नहीं होता (v3.4.2)
             widget.set_halign(Gtk.Align.START)
             options_body.pack_start(widget, False, False, 0)
@@ -1562,6 +1567,11 @@ class Dashboard(Gtk.Window):
     def on_translate(self, *_args):
         """अनुवाद background thread में — टाइपिंग नहीं अटकती (v3.8.26)।"""
         text = self.get_input_text().strip()
+
+        # v3.8.66 — अतिरिक्त स्पेस हटाएँ चालू हो तो इनपुट भी साफ़ करें
+        if text and self.opt_space.get_active():
+            text = self.clean_spaces(text)
+
         if not text:
             self.set_status("पहले कुछ लिखें या Paste करें")
             return
@@ -1609,11 +1619,7 @@ class Dashboard(Gtk.Window):
             self.set_status("अनुवाद नहीं हो सका")
             return False
 
-        if self.opt_space.get_active():
-            result = " ".join(result.split())
-
-        if self.opt_cap.get_active() and result and result[0].isalpha():
-            result = result[0].upper() + result[1:]
+        result = self.apply_output_options(result)
 
         if os.path.exists(ONLINE_MARKER):
             unknown_words = []
@@ -1634,6 +1640,51 @@ class Dashboard(Gtk.Window):
             self.set_status("✔ अनुवाद तैयार")
 
         return False
+
+    # v3.8.66 — अतिरिक्त विकल्प असल में लागू हों
+    SMALL_WORDS = {
+        "of", "in", "the", "and", "to", "for", "a", "an", "on", "at", "by",
+        "with", "from", "as", "or", "no", "s/o", "w/o", "d/o",
+    }
+
+    def clean_spaces(self, text):
+        """अतिरिक्त स्पेस हटाएँ — हर पंक्ति में एक ही स्पेस।"""
+        lines = []
+        for line in text.splitlines():
+            line = " ".join(line.split())
+            if line or lines:
+                lines.append(line)
+        while lines and not lines[-1]:
+            lines.pop()
+        return "\n".join(lines)
+
+    def auto_capitalise(self, text):
+        """हर शब्द का पहला अक्षर बड़ा (छोटे जोड़ने वाले शब्द छोड़कर)।"""
+        out = []
+        for line in text.splitlines():
+            words = []
+            for position, word in enumerate(line.split(" ")):
+                if not word:
+                    continue
+                first = word[0]
+                if first.isalpha():
+                    if position > 0 and word.lower() in self.SMALL_WORDS:
+                        words.append(word.lower())
+                    else:
+                        words.append(first.upper() + word[1:])
+                else:
+                    words.append(word)
+            out.append(" ".join(words))
+        return "\n".join(out)
+
+    def apply_output_options(self, text):
+        if not text:
+            return text
+        if self.opt_space.get_active():
+            text = self.clean_spaces(text)
+        if self.opt_cap.get_active():
+            text = self.auto_capitalise(text)
+        return text
 
     def on_copy(self, *_args):
         buffer = self.output_view.get_buffer()
