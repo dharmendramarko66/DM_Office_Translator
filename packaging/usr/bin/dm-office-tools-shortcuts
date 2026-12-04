@@ -68,6 +68,32 @@ show_status() {
     winmenu="$(gsettings get org.gnome.desktop.wm.keybindings activate-window-menu 2>/dev/null || true)"
     echo
     echo "  Alt+Space (GNOME window menu): ${winmenu:-अज्ञात}"
+    case "$winmenu" in
+        *Alt*space*|*space*)
+            echo "  ⚠️  यही Alt+Space को पकड़े हुए है — इसलिए अनुवाद का शॉर्टकट नहीं चलता।"
+            echo "      ठीक करें:  dm-office-tools-shortcuts fix"
+            ;;
+    esac
+
+    # कहीं कोई दूसरा slot भी <Alt>space पर तो नहीं?
+    local dup=0
+    for slot in $(current_slots); do
+        local b c
+        b="$(dconf read "${slot}binding" 2>/dev/null | tr -d "'")"
+        c="$(dconf read "${slot}command" 2>/dev/null | tr -d "'")"
+        case "$c" in
+            *dm-office-tools-e2h|*dm-office-tools-h2e|*dm-office-tools-translit) continue ;;
+        esac
+        case "$b" in
+            *"<Alt>space"*)
+                dup=$((dup + 1))
+                echo "  ⚠️  दूसरा शॉर्टकट भी <Alt>space पर है: $c"
+                ;;
+        esac
+    done
+    if [ "$dup" -gt 0 ]; then
+        echo "      ठीक करें:  dm-office-tools-shortcuts fix"
+    fi
 
     return 0
 }
@@ -168,9 +194,61 @@ test_translation() {
     fi
 }
 
+fix_shortcuts() {
+    echo "=========================================="
+    echo " शॉर्टकट की मरम्मत"
+    echo "=========================================="
+
+    if ! command -v gsettings >/dev/null 2>&1; then
+        echo "❌ gsettings नहीं मिला — GNOME आवश्यक है।"
+        return 1
+    fi
+
+    # 1) GNOME का window-menu Alt+Space छोड़ दे
+    gsettings set org.gnome.desktop.wm.keybindings activate-window-menu "[]" 2>/dev/null || true
+    echo "  ✔ Alt+Space GNOME के window-menu से मुक्त किया"
+
+    # 2) हमारे पुराने/दोहरे slots हटाएँ
+    local keep="" slot command
+    for slot in $(current_slots); do
+        command="$(dconf read "${slot}command" 2>/dev/null | tr -d "'")"
+        case "$command" in
+            *dm-office-tools-e2h|*dm-office-tools-h2e|*dm-office-tools-translit)
+                continue   # पुराने slots छोड़ दें, नए सिरे से बनाएँगे
+                ;;
+        esac
+        keep="$keep $slot"
+    done
+
+    local list=""
+    for slot in $keep; do
+        list="${list}${list:+,}'${slot}'"
+    done
+    if [ -z "$list" ]; then
+        gsettings set "$SCHEMA" custom-keybindings "@as []" 2>/dev/null || true
+    else
+        gsettings set "$SCHEMA" custom-keybindings "[$list]" 2>/dev/null || true
+    fi
+
+    # 3) तीनों शॉर्टकट फिर से लगाएँ
+    set_binding "$E2H_COMMAND" "$E2H_BINDING" "$E2H_NAME"
+    set_binding "$H2E_COMMAND" "$H2E_BINDING" "$H2E_NAME"
+    set_binding "$TRANSLIT_COMMAND" "$TRANSLIT_BINDING" "$TRANSLIT_NAME"
+
+    echo
+    show_status
+    echo
+    echo "अब Alt+Space / Alt+H / Alt+T आज़माएँ।"
+    echo "अगर Alt+Space फिर भी न चले तो logout करके दोबारा login करें —"
+    echo "GNOME कुछ बदलाव तभी लागू करता है।"
+}
+
 case "$ACTION" in
     status)
         show_status
+        ;;
+    fix|repair)
+        fix_shortcuts
         ;;
     setup|"")
         setup_shortcuts
@@ -179,14 +257,15 @@ case "$ACTION" in
         test_translation
         ;;
     --help|-h)
-        echo "Usage: dm-office-tools-shortcuts [setup|status|test]"
+        echo "Usage: dm-office-tools-shortcuts [setup|fix|status|test]"
         echo "  setup  : शॉर्टकट सेट करें (default)"
+        echo "  fix    : शॉर्टकट की मरम्मत (Alt+Space की रुकावट हटाएँ)"
         echo "  status : वर्तमान स्थिति देखें"
         echo "  test   : क्लिपबोर्ड से अनुवाद का परीक्षण"
         ;;
     *)
         echo "⚠️  अज्ञात विकल्प: $ACTION"
-        echo "Usage: dm-office-tools-shortcuts [setup|status|test]"
+        echo "Usage: dm-office-tools-shortcuts [setup|fix|status|test]"
         exit 1
         ;;
 esac

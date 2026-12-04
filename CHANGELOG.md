@@ -3,6 +3,15 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.74] — 2026-12-04
+
+### Added
+- **`dm-office-tools-shortcuts fix`:** Alt+Space की रुकावट एक कमांड से ठीक — GNOME के
+  window-menu से Alt+Space छुड़ाता है, पुराने/दोहरे slots साफ़ करता है और तीनों शॉर्टकट
+  (Alt+Space, Alt+H, Alt+T) फिर से लगाता है।
+- **`status` अब कारण बताता है:** अगर Alt+Space किसी और के पास है (GNOME window-menu या
+  दूसरा शॉर्टकट), तो साफ़ लिखकर `fix` चलाने को कहता है।
+
 ## [3.8.73] — 2026-12-04
 
 ### Fixed
