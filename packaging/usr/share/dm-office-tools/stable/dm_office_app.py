@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.67"
+    APP_VERSION = "3.8.69"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -70,7 +70,6 @@ STRINGS = {
     "mode": {"hi": "अनुवाद की दिशा :", "en": "Translation Mode :"},
     "dir_e2h": {"hi": "English → Hindi", "en": "English → Hindi"},
     "dir_h2e": {"hi": "Hindi → English", "en": "Hindi → English"},
-    "online": {"hi": "Online Mode (Google)", "en": "Online Mode (Google)"},
     "offline_only": {"hi": "ऑफलाइन-ओनली", "en": "Offline-only"},
     "mode_online": {"hi": "ऑनलाइन मोड", "en": "Online mode"},
     "auto_detect": {"hi": "स्वतः भाषा पहचान", "en": "Auto-detect"},
@@ -676,12 +675,8 @@ class Dashboard(Gtk.Window):
             radio.connect("toggled", self.on_language_selected, code)
             box.pack_start(radio, False, False, 0)
 
-        box.pack_start(Gtk.Separator(), False, False, 0)
-
-        online = Gtk.CheckButton(label="Online Mode (Google)")
-        online.set_active(os.path.exists(ONLINE_MARKER))
-        online.connect("toggled", self.on_online_toggled)
-        box.pack_start(online, False, False, 0)
+        # v3.8.68 — "Online Mode (Google)" का दोहरा विकल्प हटाया;
+        # मोड अब सिर्फ़ अनुवाद-दिशा की पंक्ति से चुना जाता है।
 
         box.show_all()
         popover.add(box)
@@ -1349,12 +1344,6 @@ class Dashboard(Gtk.Window):
             widget.set_active(name == mode)
             widget.handler_unblock_by_func(self.on_mode_selected)
 
-        # पुराना settings popover checkbox (अगर मौजूद हो)
-        if getattr(self, "rb_online", None) is not None:
-            self.rb_online.handler_block_by_func(self.on_online_toggled)
-            self.rb_online.set_active(mode == "online")
-            self.rb_online.handler_unblock_by_func(self.on_online_toggled)
-
         if getattr(self, "online_label", None) is not None:
             self.online_label.set_markup(f"<span>{self.mode_summary()}</span>")
 
@@ -1391,78 +1380,6 @@ class Dashboard(Gtk.Window):
 
         total = len(self.dict_entries["E2H"]) + len(self.dict_entries["H2E"])
         self.side_status.set_markup(f"{self.t('entries')}<b>{total}</b>")
-
-    def on_online_toggled(self, widget):
-        """settings popover का पुराना checkbox — अब मोड से जुड़ा है।"""
-        enabled = widget.get_active()
-        self.write_mode("online" if enabled else "dict_offline")
-        self.refresh_online_state()
-        self.set_status("✔ " + self.mode_summary())
-        self.retranslate_now()
-
-    def retranslate_now(self):
-        """v3.8.54 — मोड बदलते ही मौजूदा पाठ का अनुवाद फिर से करें।"""
-        try:
-            if self.get_input_text().strip():
-                self.on_translate()
-        except Exception:
-            pass
-
-    def auto_detect_enabled(self):
-        return not os.path.exists(AUTO_DETECT_OFF_MARKER)
-
-    def on_auto_detect_toggled(self, widget):
-        enabled = widget.get_active()
-        try:
-            os.makedirs(USER_DATA_DIR, exist_ok=True)
-            if enabled:
-                if os.path.exists(AUTO_DETECT_OFF_MARKER):
-                    os.remove(AUTO_DETECT_OFF_MARKER)
-            else:
-                with io.open(AUTO_DETECT_OFF_MARKER, "w", encoding="utf-8"):
-                    pass
-        except OSError:
-            return
-
-        self.set_status(
-            "✔ स्वतः भाषा पहचान चालू" if enabled else "स्वतः भाषा पहचान बंद"
-        )
-
-    def detect_input_language(self, text):
-        """v3.8.63 — देवनागरी या लैटिन, कौन अधिक है।"""
-        devanagari = sum(1 for ch in text if "\u0900" <= ch <= "\u097F")
-        latin = sum(1 for ch in text if ("a" <= ch.lower() <= "z"))
-
-        total = devanagari + latin
-        if total < 2:
-            return None
-
-        if devanagari / total >= 0.6:
-            return "H2E"
-        if latin / total >= 0.6:
-            return "E2H"
-        return None
-
-    def apply_detected_direction(self, text):
-        """इनपुट की भाषा से दिशा तय करें (अगर बदलनी हो)।"""
-        if not self.auto_detect_enabled():
-            return
-
-        detected = self.detect_input_language(text)
-        if not detected or detected == self.direction:
-            return
-
-        target = self.rb_h2e if detected == "H2E" else self.rb_e2h
-        target.handler_block_by_func(self.on_direction_changed)
-        target.set_active(True)
-        target.handler_unblock_by_func(self.on_direction_changed)
-
-        self.direction = detected
-        self.refresh_placeholder()
-        self.set_status(
-            "स्वतः पहचाना: "
-            + ("Hindi → English" if detected == "H2E" else "English → Hindi")
-        )
 
     def on_direction_changed(self, widget):
         if not widget.get_active():
@@ -1901,10 +1818,19 @@ class Dashboard(Gtk.Window):
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_border_width(2)
+
         view = Gtk.TextView()
         view.set_editable(False)
         view.set_cursor_visible(False)
-        view.set_wrap_mode(Gtk.WrapMode.WORD)
+        # v3.8.69 — किनारों से चिपका न रहे, लंबे शब्द भी कटें नहीं
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        view.set_left_margin(14)
+        view.set_right_margin(14)
+        view.set_top_margin(10)
+        view.set_bottom_margin(10)
+        view.set_pixels_above_lines(2)
+        view.set_pixels_below_lines(2)
         view.get_buffer().set_text(body)
         scroller.add(view)
         box.pack_start(scroller, True, True, 0)
