@@ -5595,3 +5595,4 @@ Jabalpur=जबलपुर
 कालोनी=Colony
 म०प्र०=M.P.
 गोकलपुर=Gokalpur
+इंटरप्राईजेज=Enterprises

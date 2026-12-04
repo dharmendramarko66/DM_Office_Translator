@@ -1,14 +1,14 @@
 Package: dm-office-tools
-Version: 3.0.8
+Version: 3.8.75
 Architecture: amd64
 Maintainer: Dharmendra Marko
 Depends: python3, python3-gi, python3-requests, wl-clipboard
 Suggests: xclip | xsel
-Filename: apt-repo/pool/main/d/dm-office-tools/dm-office-tools_3.0.8_amd64.deb
-Size: 2139986
-MD5sum: d71befc82ec6fd4e85093d66b9082e79
-SHA1: 27e9c61d4998e661e17b3cce397d770c79117c97
-SHA256: 19c62ad2b12459aadb8ae3b2378136fb568c74ebb3edd3d88e0db396751e392d
+Filename: apt-repo/pool/main/d/dm-office-tools/dm-office-tools_3.8.75_amd64.deb
+Size: 888202
+MD5sum: b8e2f970c44a59ca356032719e0032e2
+SHA1: 2e4fd5a2cf0abba0e3135f1862107e26a9cd205a
+SHA256: 122eebebcbae6a3dc99364f88ba59c3543f6da6ffe8a0eafbef8d7beae206548
 Section: office
 Priority: optional
 Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
