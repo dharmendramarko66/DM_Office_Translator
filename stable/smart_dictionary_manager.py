@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.59"
+    APP_VERSION = "3.8.60"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -700,6 +700,21 @@ class DictionaryPanel(Gtk.Box):
         self.search_entry.connect("activate", self.on_search_activate)
         self.search_frame.pack_start(self.search_entry, False, False, 0)
 
+        # v3.8.60 — श्रेणी के अनुसार छाँटें (मौजूदा dictionary ही, कोई नया फ़ॉर्मैट नहीं)
+        filter_row = Gtk.Box(spacing=6)
+        filter_label = Gtk.Label(label="श्रेणी:")
+        filter_row.pack_start(filter_label, False, False, 0)
+
+        self.search_category = Gtk.ComboBoxText()
+        self.search_category.append_text("सभी श्रेणियाँ")
+        for category in CATEGORIES:
+            self.search_category.append_text(category)
+        self.search_category.set_active(0)
+        self.search_category.set_hexpand(True)
+        self.search_category.connect("changed", self.on_search_changed)
+        filter_row.pack_start(self.search_category, True, True, 0)
+        self.search_frame.pack_start(filter_row, False, False, 0)
+
         self.suggestion_store = Gtk.ListStore(str)
         self.completion = Gtk.EntryCompletion()
         self.completion.set_model(self.suggestion_store)
@@ -1011,15 +1026,48 @@ class DictionaryPanel(Gtk.Box):
 
         query = self.search_entry.get_text().strip().casefold()
 
+        # v3.8.60 — चुनी हुई श्रेणी (0 = सभी श्रेणियाँ)
+        chosen_index = 0
+        if getattr(self, "search_category", None) is not None:
+            chosen_index = self.search_category.get_active()
+        chosen_category = CATEGORIES[chosen_index - 1] if chosen_index > 0 else None
+
+        def in_category(key):
+            if chosen_category is None:
+                return True
+            return self.categories.get((self.current_mode, key)) == chosen_category
+
         if not query:
+            if chosen_category is None:
+                self.match_label.set_markup(
+                    "<span size='small'>शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे</span>"
+                )
+                return
+
+            # श्रेणी चुनी है और खोज खाली है — उस श्रेणी के शब्द दिखाएँ
+            matches = [key for key in getattr(self, "all_keys", []) if in_category(key)]
+
+            if not matches:
+                self.match_label.set_markup(
+                    "<span size='small' color='#c0392b'>इस श्रेणी में कोई शब्द नहीं "
+                    "(🏷 श्रेणी बाँटें दबाएँ)</span>"
+                )
+                return
+
+            for key in matches[:50]:
+                self.suggestion_store.append([key])
+
             self.match_label.set_markup(
-                "<span size='small'>शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे</span>"
+                f"<span size='small' color='#2980b9'>{chosen_category.split(' (')[0]}: "
+                f"{len(matches)} शब्द"
+                f"{'' if len(matches) <= 50 else ' (पहले 50 दिख रहे हैं)'}"
+                " — सूची से चुनें</span>"
             )
             return
 
         matches = [
             key for key in getattr(self, "all_keys", [])
-            if query in key.casefold()
+            if query in key.casefold() and in_category(key)
         ]
 
         if not matches:
