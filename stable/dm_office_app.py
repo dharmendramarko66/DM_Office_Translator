@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.71"
+    APP_VERSION = "3.8.72"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -1524,23 +1524,47 @@ class Dashboard(Gtk.Window):
         buffer = self.input_view.get_buffer()
         return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
 
+    def find_unknown_spans(self, text, unknown_words):
+        """v3.8.72 — लाल करने वाले शब्दों की जगह (start, end)।
+
+        शुद्ध गणना — इसलिए बिना display के भी जाँची जा सकती है।
+        """
+        if not text or not unknown_words:
+            return []
+
+        lowered = {word.strip().lower() for word in unknown_words if word and word.strip()}
+        spans = []
+
+        for match in re.finditer(r"[^\s]+", text):
+            clean = match.group(0).strip(".,;:!?()[]\"'।").lower()
+            if clean and clean in lowered:
+                spans.append((match.start(), match.end()))
+
+        return spans
+
     def set_output_text(self, text, unknown_words=None):
         """आउटपुट लिखें; dictionary में न मिले शब्द लाल रंग में (v3.8.9)।"""
         buffer = self.output_view.get_buffer()
         buffer.set_text(text or "")
 
-        if unknown_words:
-            lowered = {word.lower() for word in unknown_words if word}
-            content = buffer.get_text(
-                buffer.get_start_iter(), buffer.get_end_iter(), True
-            )
+        spans = self.find_unknown_spans(text or "", unknown_words)
 
-            for match in re.finditer(r"[^\s]+", content):
-                clean = match.group(0).strip(".,;:!?()[]\"'।").lower()
-                if clean and clean in lowered:
-                    start_iter = buffer.get_iter_at_offset(match.start())
-                    end_iter = buffer.get_iter_at_offset(match.end())
-                    buffer.apply_tag(self.unknown_tag, start_iter, end_iter)
+        if spans:
+            # tag हर बार इसी buffer से लें — भाषा बदलने पर buffer नया बनता है
+            tag = buffer.get_tag_table().lookup("unknown")
+            if tag is None:
+                tag = buffer.create_tag("unknown", foreground="#d00000", weight=700)
+            self.unknown_tag = tag
+
+            try:
+                for start, end in spans:
+                    buffer.apply_tag(
+                        tag,
+                        buffer.get_iter_at_offset(start),
+                        buffer.get_iter_at_offset(end),
+                    )
+            except Exception:
+                pass
 
         self.update_output_counter()
 
