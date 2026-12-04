@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.69"
+    APP_VERSION = "3.8.71"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -462,6 +462,12 @@ def fix_final_a(source, hindi):
     तो अंत में "ा" जोड़ें (online परिणाम भी सुधरें: Kansa → कंसा)।"""
     if not hindi or not source.lower().endswith("a"):
         return hindi
+
+    # v3.8.71 — "र" पर खत्म होने वाले संयुक्त व्यंजन में अंत का "a" मौन है:
+    # Hareeshchandra → हरीशचंद्र (हरीशचंद्रा नहीं), Narendra → नरेन्द्र
+    if hindi.endswith("र"):
+        return hindi
+
     last = hindi[-1]
     if "\u0900" <= last <= "\u097F" and last not in HINDI_MATRAS_ALL:
         return hindi + "ा"
