@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.60"
+    APP_VERSION = "3.8.61"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -1043,7 +1043,30 @@ class Dashboard(Gtk.Window):
         return card
 
     def open_manager(self, mode="new"):
-        """Dictionary Manager को अलग window में खोलें (mode: new/update/search)।"""
+        """Dictionary Manager खोलें — पहले से खुला हो तो वही window सामने लाएँ।"""
+        # v3.8.61 — बार-बार नई window न खुले
+        for existing in list(getattr(self, "managers", [])):
+            try:
+                existing.present()
+
+                if mode in ("update", "search"):
+                    existing.panel.rb_update.set_active(True)
+                else:
+                    existing.panel.rb_new.set_active(True)
+                existing.panel.update_action_state()
+
+                if mode == "search":
+                    existing.panel.search_entry.grab_focus()
+
+                self.set_status(
+                    "Dictionary Manager पहले से खुला है — वही window सामने लाई गई"
+                )
+                return
+            except Exception:
+                # पुरानी window ठीक नहीं है — सूची से हटाकर नई बनाएँ
+                if existing in self.managers:
+                    self.managers.remove(existing)
+
         try:
             manager = sdm.DictionaryApp()
             self.managers.append(manager)
