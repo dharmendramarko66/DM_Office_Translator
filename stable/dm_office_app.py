@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.61"
+    APP_VERSION = "3.8.63"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -40,6 +40,8 @@ ONLINE_MARKER = os.path.join(USER_DATA_DIR, "transliteration_mode")
 OFFLINE_ONLY_MARKER = os.path.join(USER_DATA_DIR, "offline_mode")
 # v3.8.55 — तीन स्पष्ट मोड
 DICT_ONLINE_MARKER = os.path.join(USER_DATA_DIR, "dict_online_mode")
+# v3.8.63 — इनपुट की भाषा अपने आप पहचानें (default चालू; बंद करने की फ़ाइल)
+AUTO_DETECT_OFF_MARKER = os.path.join(USER_DATA_DIR, "auto_detect_off")
 
 ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
@@ -71,6 +73,7 @@ STRINGS = {
     "online": {"hi": "Online Mode (Google)", "en": "Online Mode (Google)"},
     "offline_only": {"hi": "ऑफलाइन-ओनली", "en": "Offline-only"},
     "mode_online": {"hi": "ऑनलाइन मोड", "en": "Online mode"},
+    "auto_detect": {"hi": "स्वतः भाषा पहचान", "en": "Auto-detect"},
     "mode_dict_online": {"hi": "डिस्कनरी + ऑनलाइन", "en": "Dictionary + Online"},
     "mode_dict_offline": {"hi": "डिस्कनरी + ऑफलाइन", "en": "Dictionary + Offline"},
     "chip_ready": {"hi": "✔ Offline Dictionary Ready", "en": "✔ Offline Dictionary Ready"},
@@ -854,8 +857,17 @@ class Dashboard(Gtk.Window):
         for widget in (self.rb_mode_online, self.rb_mode_dict_online, self.rb_mode_dict_offline):
             widget.connect("toggled", self.on_mode_selected)
 
-        for widget in (self.rb_e2h, self.rb_h2e, self.rb_mode_online,
-                       self.rb_mode_dict_online, self.rb_mode_dict_offline):
+        # v3.8.63 — इनपुट देखकर दिशा अपने आप बदले
+        self.rb_auto = Gtk.CheckButton(label=self.t("auto_detect"))
+        self.rb_auto.set_tooltip_text(
+            "हिन्दी लिखें/पेस्ट करें तो Hindi → English, अंग्रेज़ी लिखें तो English → Hindi"
+        )
+        self.rb_auto.set_active(not os.path.exists(AUTO_DETECT_OFF_MARKER))
+        self.rb_auto.connect("toggled", self.on_auto_detect_toggled)
+
+        for widget in (self.rb_e2h, self.rb_h2e, self.rb_auto,
+                       self.rb_mode_online, self.rb_mode_dict_online,
+                       self.rb_mode_dict_offline):
             bar.pack_start(widget, False, False, 0)
 
         self.dict_status = Gtk.Label()
@@ -1392,6 +1404,62 @@ class Dashboard(Gtk.Window):
         except Exception:
             pass
 
+    def auto_detect_enabled(self):
+        return not os.path.exists(AUTO_DETECT_OFF_MARKER)
+
+    def on_auto_detect_toggled(self, widget):
+        enabled = widget.get_active()
+        try:
+            os.makedirs(USER_DATA_DIR, exist_ok=True)
+            if enabled:
+                if os.path.exists(AUTO_DETECT_OFF_MARKER):
+                    os.remove(AUTO_DETECT_OFF_MARKER)
+            else:
+                with io.open(AUTO_DETECT_OFF_MARKER, "w", encoding="utf-8"):
+                    pass
+        except OSError:
+            return
+
+        self.set_status(
+            "✔ स्वतः भाषा पहचान चालू" if enabled else "स्वतः भाषा पहचान बंद"
+        )
+
+    def detect_input_language(self, text):
+        """v3.8.63 — देवनागरी या लैटिन, कौन अधिक है।"""
+        devanagari = sum(1 for ch in text if "\u0900" <= ch <= "\u097F")
+        latin = sum(1 for ch in text if ("a" <= ch.lower() <= "z"))
+
+        total = devanagari + latin
+        if total < 2:
+            return None
+
+        if devanagari / total >= 0.6:
+            return "H2E"
+        if latin / total >= 0.6:
+            return "E2H"
+        return None
+
+    def apply_detected_direction(self, text):
+        """इनपुट की भाषा से दिशा तय करें (अगर बदलनी हो)।"""
+        if not self.auto_detect_enabled():
+            return
+
+        detected = self.detect_input_language(text)
+        if not detected or detected == self.direction:
+            return
+
+        target = self.rb_h2e if detected == "H2E" else self.rb_e2h
+        target.handler_block_by_func(self.on_direction_changed)
+        target.set_active(True)
+        target.handler_unblock_by_func(self.on_direction_changed)
+
+        self.direction = detected
+        self.refresh_placeholder()
+        self.set_status(
+            "स्वतः पहचाना: "
+            + ("Hindi → English" if detected == "H2E" else "English → Hindi")
+        )
+
     def on_direction_changed(self, widget):
         if not widget.get_active():
             return
@@ -1402,6 +1470,9 @@ class Dashboard(Gtk.Window):
 
     def on_input_changed(self, _buffer):
         self.update_input_counter()
+
+        # v3.8.63 — भाषा अपने आप पहचानकर दिशा बदलें
+        self.apply_detected_direction(self.get_input_text())
 
         # v3.8.7 — 400ms रुकने पर अपने आप अनुवाद
         if getattr(self, "_auto_source", None):

@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.61"
+    APP_VERSION = "3.8.63"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -1415,35 +1415,66 @@ class DictionaryPanel(Gtk.Box):
         self.show_message(Gtk.MessageType.INFO, "Bulk Add", message)
         self.load_dictionary()
 
+    def other_dictionary(self):
+        """दूसरी दिशा की dictionary (नाम पहचानने के लिए), cache के साथ।"""
+        path = (
+            self.h2e_dict_file if self.current_mode == "E2H" else self.e2h_dict_file
+        )
+        if (
+            getattr(self, "_other_cache_path", None) == path
+            and getattr(self, "_other_cache", None) is not None
+        ):
+            return self._other_cache
+
+        try:
+            data = load_pairs(path)
+        except Exception:
+            data = {}
+
+        self._other_cache_path = path
+        self._other_cache = data
+        return data
+
+    def is_abbreviation(self, key):
+        """A10, A.D.M., ए.डी.एम., SDM जैसे छोटे रूप।"""
+        import re as _re
+
+        k = key.strip()
+        if not k:
+            return False
+        if len(k) <= 12 and ("." in k or "/" in k):
+            return True
+        if _re.fullmatch(r"[A-Z0-9]{2,8}", k):
+            return True
+        return False
+
     def guess_category(self, key, value):
-        """v3.8.59 — शब्द देखकर श्रेणी का अनुमान।"""
+        """v3.8.62 — शब्द देखकर श्रेणी का अनुमान (बेहतर नियम)।"""
         import re as _re
 
         key_text = key.strip()
         value_text = (value or "").strip()
         blob = f"{key_text} {value_text}".lower()
 
-        # संक्षिप्त रूप: A10, MP04, S/O, W/O, SDM जैसे छोटे कोड
-        if _re.fullmatch(r"[A-Z0-9./\-]{2,10}", key_text) and any(
-            ch.isalpha() for ch in key_text
-        ) and (key_text.isupper() or "." in key_text or "/" in key_text):
+        if self.is_abbreviation(key_text):
             return CATEGORIES[6]
 
         designations = (
             "officer", "clerk", "judge", "tehsildar", "patwari", "inspector",
             "constable", "peon", "driver", "guard", "manager", "director",
             "secretary", "superintendent", "munshi", "sipahi", "daroga",
-            "अधिकारी", "क्लर्क", "न्यायाधीश", "तहसीलदार", "पटवारी", "निरीक्षक",
-            "आरक्षक", "चपरासी", "चालक", "प्रबंधक", "निदेशक", "सचिव",
+            "adhyaksh", "sachiv", "adhikari", "अधिकारी", "क्लर्क", "न्यायाधीश",
+            "तहसीलदार", "पटवारी", "निरीक्षक", "आरक्षक", "चपरासी", "चालक",
+            "प्रबंधक", "निदेशक", "सचिव", "अध्यक्ष", "अभियंता", "शिक्षक", "मुंशी",
         )
         if any(word in blob for word in designations):
             return CATEGORIES[1]
 
         offices = (
             "office", "department", "vibhag", "karyalay", "collectorate",
-            "court", "thana", "tehsil", "police", "municipal", "panchayat",
-            "division", "zone", "कार्यालय", "विभाग", "कलेक्ट्रेट", "न्यायालय",
-            "थाना", "तहसील", "पुलिस", "नगर पालिका", "पंचायत",
+            "court", "thana", "tehsil", "municipal", "panchayat", "division",
+            "zone", "कार्यालय", "विभाग", "कलेक्ट्रेट", "न्यायालय", "थाना",
+            "तहसील", "नगर पालिका", "पंचायत", "अनुभाग", "संभाग",
         )
         if any(word in blob for word in offices):
             return CATEGORIES[2]
@@ -1454,6 +1485,7 @@ class DictionaryPanel(Gtk.Box):
             "basti", "chowk", "square", "park", "bagh",
             "गाँव", "गांव", "नगर", "वार्ड", "कालोनी", "रोड", "मार्ग", "गली",
             "मोहल्ला", "डाक", "जिला", "ग्राम", "टोला", "बस्ती", "चौक", "बाग",
+            "पुरा", "खेड़ा", "खुर्द", "कलां",
         )
         if any(word in blob for word in places):
             return CATEGORIES[3]
@@ -1467,9 +1499,12 @@ class DictionaryPanel(Gtk.Box):
         if any(word in blob for word in institutions):
             return CATEGORIES[5]
 
-        # एक शब्द का नाम (Ramesh, Suman) — अंत में
-        if _re.fullmatch(r"[A-Z][a-z]{2,14}", key_text):
-            return CATEGORIES[4]
+        # व्यक्तिगत नाम: एक ही शब्द, और दूसरी dictionary में उलटा रूप नहीं
+        # (यानी यह आम शब्द नहीं, नाम है) — जैसे Ramesh, जोहेल
+        if " " not in key_text and len(key_text) >= 3:
+            other = self.other_dictionary()
+            if key_text.isalpha() and key_text[:1].isupper() and value_text not in other:
+                return CATEGORIES[4]
 
         return CATEGORIES[0]
 
