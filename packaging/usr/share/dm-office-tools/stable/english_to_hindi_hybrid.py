@@ -35,7 +35,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.72"
+    APP_VERSION = "3.8.73"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -474,6 +474,42 @@ def fix_final_a(source, hindi):
     return hindi
 
 
+# v3.8.73 — आम नामों के शुरुआती अंश (अंग्रेज़ी में "a" का छोटा/लंबा होना
+# स्पष्ट नहीं होता, इसलिए आम नामों का रूप यहाँ तय किया गया है)।
+NAME_PREFIXES = [
+    ("radhakrishna", "राधाकृष्ण"),
+    ("radheshyam", "राधेश्याम"),
+    ("rajkumar", "राजकुमार"),
+    ("rajendra", "राजेन्द्र"),
+    ("rajesh", "राजेश"),
+    ("rajiv", "राजीव"),
+    ("rajni", "राजनी"),
+    ("rakesh", "राकेश"),
+    ("radha", "राधा"),
+    ("rahul", "राहुल"),
+    ("rajan", "राजन"),
+    ("raman", "रमन"),
+    ("ramesh", "रमेश"),
+    ("ratan", "रतन"),
+    ("raghu", "रघु"),
+    ("ranjan", "रंजन"),
+    ("ravi", "रवि"),
+    ("raj", "राज"),
+    ("ram", "राम"),
+]
+
+
+def name_prefix_split(key):
+    """शब्द का शुरुआती नाम-अंश और बाकी हिस्सा लौटाएँ (सबसे लंबा मेल पहले)।"""
+    for prefix, hindi in NAME_PREFIXES:
+        if key.startswith(prefix):
+            rest = key[len(prefix):]
+            # बाकी हिस्सा खाली हो या व्यंजन/स्वर से शुरू हो — दोनों ठीक
+            if not rest or not rest[0].isdigit():
+                return hindi, rest
+    return None, ""
+
+
 def e2h_offline_transliterate_word(word):
     """Offline Roman Hindi/Urdu → Devanagari phonetic fallback।"""
 
@@ -482,15 +518,13 @@ def e2h_offline_transliterate_word(word):
     if not key:
         return word
 
-    # v3.8.57 — "ram" उपसर्ग आम तौर पर राम (Ramdeen → रामदीन,
-    # Ramkumar → रामकुमार), पर Ramesh → रमेश
-    if (
-        key.startswith("ram")
-        and len(key) > 4
-        and key[3] not in "aeiou"
-        and not key.startswith("ramesh")
-    ):
-        return "राम" + e2h_offline_transliterate_word(key[3:])
+    # v3.8.73 — आम नामों का शुरुआती अंश तय रूप में
+    # (Rajkumar → राजकुमार, Rakesh → राकेश, Radhakrishna → राधाकृष्ण)
+    prefix_hindi, rest = name_prefix_split(key)
+    if prefix_hindi:
+        if not rest:
+            return prefix_hindi
+        return prefix_hindi + e2h_offline_transliterate_word(rest)
 
     # v3.8.46 — प्रत्यय पहले देखें (Vikas → विकास, Rani → रानी)
     for suffix, hindi in E2H_SUFFIXES:
