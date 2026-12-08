@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.76"
+    APP_VERSION = "3.8.77"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -917,6 +917,9 @@ class Dashboard(Gtk.Window):
         self.input_view.set_top_margin(8)
         self.input_view.set_vexpand(True)
         self.input_view.set_hexpand(True)
+        # v3.8.77 — Tab दबाने पर पैराग्राफ न बने; कर्सर बटनों पर जाए
+        self.input_view.set_accepts_tab(False)
+        self.input_view.connect("key-press-event", self.on_input_tab)
         self.input_view.get_buffer().connect("changed", self.on_input_changed)
         self.input_view.connect("focus-in-event", self.refresh_placeholder)
         self.input_view.connect("focus-out-event", self.refresh_placeholder)
@@ -958,8 +961,10 @@ class Dashboard(Gtk.Window):
 
         row = Gtk.Box(spacing=8)
         # v3.8.7 — "अनुवाद करें" बटन हटा दिया; टाइप करते ही अनुवाद अपने आप होता है।
-        row.pack_start(self.button(self.t("paste"), self.on_paste, "soft"), True, True, 0)
-        row.pack_start(self.button(self.t("clear"), self.on_clear, "soft"), True, True, 0)
+        self.btn_paste = self.button(self.t("paste"), self.on_paste, "soft")
+        self.btn_clear = self.button(self.t("clear"), self.on_clear, "soft")
+        row.pack_start(self.btn_paste, True, True, 0)
+        row.pack_start(self.btn_clear, True, True, 0)
         body.pack_start(row, False, False, 0)
 
         card.pack_start(body, True, True, 0)
@@ -987,6 +992,8 @@ class Dashboard(Gtk.Window):
         self.output_view.set_left_margin(8)
         self.output_view.set_top_margin(8)
         self.output_view.set_editable(False)
+        # v3.8.77 — Tab से कर्सर बटनों पर
+        self.output_view.connect("key-press-event", self.on_output_tab)
 
         # v3.8.7 — dictionary में न मिलने वाले शब्द लाल दिखें
         buffer = self.output_view.get_buffer()
@@ -1001,15 +1008,12 @@ class Dashboard(Gtk.Window):
         body.pack_start(self.output_counter, False, False, 0)
 
         row = Gtk.Box(spacing=8)
-        row.pack_start(
-            self.button(self.t("copy"), self.on_copy, "grad-blue"), True, True, 0
-        )
-        row.pack_start(
-            self.button(self.t("print"), self.on_print, "grad-purple"), True, True, 0
-        )
-        row.pack_start(
-            self.button(self.t("save"), self.on_save, "grad-green"), True, True, 0
-        )
+        self.btn_copy = self.button(self.t("copy"), self.on_copy, "grad-blue")
+        self.btn_print = self.button(self.t("print"), self.on_print, "grad-purple")
+        self.btn_save = self.button(self.t("save"), self.on_save, "grad-green")
+        row.pack_start(self.btn_copy, True, True, 0)
+        row.pack_start(self.btn_print, True, True, 0)
+        row.pack_start(self.btn_save, True, True, 0)
         body.pack_start(row, False, False, 0)
 
         card.pack_start(body, True, True, 0)
@@ -1483,6 +1487,34 @@ class Dashboard(Gtk.Window):
         self._auto_source = None
         if self.get_input_text().strip():
             self.on_translate()
+        return False
+
+    def on_input_tab(self, _widget, event):
+        """v3.8.77 — इनपुट में Tab दबाने पर कर्सर बटनों पर जाए, पैराग्राफ न बने।"""
+        if event.keyval not in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+            return False
+
+        # Shift+Tab — GTK अपने आप पीछे ले जाए
+        if event.state & Gdk.ModifierType.SHIFT_MASK:
+            return False
+
+        target = getattr(self, "btn_paste", None)
+        if target is not None:
+            target.grab_focus()
+            return True
+        return False
+
+    def on_output_tab(self, _widget, event):
+        """v3.8.77 — परिणाम में Tab दबाने पर कर्सर Copy बटन पर जाए।"""
+        if event.keyval not in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+            return False
+        if event.state & Gdk.ModifierType.SHIFT_MASK:
+            return False
+
+        target = getattr(self, "btn_copy", None)
+        if target is not None:
+            target.grab_focus()
+            return True
         return False
 
     def on_input_area_press(self, _widget, event):
