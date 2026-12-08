@@ -3,7 +3,7 @@
 **Smart Office Hybrid Translator (SOHT) & Smart Dictionary Manager**\
 **स्मार्ट ऑफिस हाइब्रिड ट्रांसलेटर एवं स्मार्ट डिक्शनरी मैनेजर**
 
-[![Version](https://img.shields.io/badge/version-3.8.75-blue)](#version-history)
+[![Version](https://img.shields.io/badge/version-3.8.76-blue)](#version-history)
 [![Status](https://img.shields.io/badge/status-stable-success)](#)
 [![Platform](https://img.shields.io/badge/platform-Ubuntu%2024.04%2B-orange)](#system-requirements)
 
@@ -12,7 +12,7 @@
 
 | जानकारी | विवरण |
 |---|---|
-| **वर्तमान संस्करण** | 3.8.75 Stable |
+| **वर्तमान संस्करण** | 3.8.76 Stable |
 | **स्थिति** | Stable Release |
 | **प्लेटफ़ॉर्म** | Ubuntu Linux 24.04 LTS एवं बाद के संस्करण |
 | **डेवलपर** | Dharmendra Marko |
@@ -133,7 +133,7 @@ dm-office-tools-shortcuts test
 
 ### तरीका 1: Double-click से (अनुशंसित)
 
-1.  GitHub Releases से `dm-office-tools_3.8.75_amd64.deb` डाउनलोड करें।
+1.  GitHub Releases से `dm-office-tools_3.8.76_amd64.deb` डाउनलोड करें।
 2.  Downloads फ़ोल्डर खोलें।
 3.  `.deb` फ़ाइल पर Double-click करें।
 4.  Ubuntu Software / App Center खुलने पर **Install** पर क्लिक करें।
@@ -148,7 +148,7 @@ dm-office-tools-shortcuts test
 
 ``` bash
 cd ~/Downloads
-sudo apt install ./dm-office-tools_3.8.75_amd64.deb
+sudo apt install ./dm-office-tools_3.8.76_amd64.deb
 ```
 
 ### इंस्टॉलेशन की पुष्टि
@@ -162,7 +162,7 @@ dpkg -s dm-office-tools | grep -E "Package:|Version:|Status:"
 ``` text
 Package: dm-office-tools
 Status: install ok installed
-Version: 3.8.75
+Version: 3.8.76
 ```
 
 संस्करण जाँचने के लिए:
@@ -524,7 +524,8 @@ Installed translators इस path का उपयोग करते हैं:
 
 | Version | स्थिति | मुख्य बदलाव |
 |---|---|---|
-| **3.8.75** | Current Stable | शॉर्टकट सूची सही बनती है — Alt+Space, Alt+H, Alt+T तीनों दर्ज |
+| **3.8.76** | Current Stable | कैपिटलाइजेशन/स्पेस अब शॉर्टकट (Alt+Space, Alt+H) में भी लागू |
+| **3.8.75** | Previous Release | शॉर्टकट सूची सुधार |
 | **3.8.74** | Previous Release | shortcuts fix |
 | **3.8.73** | Previous Release | नाम-उपसर्ग (राजकुमार आदि) |
 | **3.8.72** | Previous Release | लाल शब्द फिर दिखने लगे |
@@ -642,8 +643,8 @@ terms के अंतर्गत उपलब्ध है।
 | **Developer** | Dharmendra Marko |
 | **Project** | DM Office Translator |
 | **Components** | Smart Office Hybrid Translator (SOHT) एवं Smart Dictionary Manager |
-| **Current Version** | 3.8.75 Stable |
-| **Package** | `dm-office-tools_3.8.75_amd64.deb` |
+| **Current Version** | 3.8.76 Stable |
+| **Package** | `dm-office-tools_3.8.76_amd64.deb` |
 | **Architecture** | amd64 |
 | **Repository** | `DM_Office_Translator` |
 

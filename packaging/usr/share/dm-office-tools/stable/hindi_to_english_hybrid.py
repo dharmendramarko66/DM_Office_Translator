@@ -17,6 +17,11 @@
 # =========================================================
 import os
 import re
+
+try:
+    import text_options
+except ImportError:  # pragma: no cover
+    text_options = None
 import subprocess
 import sys
 import time
@@ -33,7 +38,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.75"
+    APP_VERSION = "3.8.76"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -864,6 +869,10 @@ def translate(text):
     # सिर्फ़ वाक्य का पहला अक्षर बड़ा किया जाता है।
     if result and result[0].isalpha():
         result = result[0].upper() + result[1:]
+
+    # v3.8.76 — अतिरिक्त विकल्प (कैपिटलाइजेशन / स्पेस) शॉर्टकट में भी लागू हों
+    if text_options is not None:
+        result = text_options.apply_options(result)
 
     return result
 

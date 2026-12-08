@@ -27,11 +27,16 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.75"
+    APP_VERSION = "3.8.76"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
 import smart_dictionary_manager as sdm
+
+try:
+    import text_options
+except ImportError:  # pragma: no cover
+    text_options = None
 
 USER_DATA_DIR = os.path.expanduser("~/.dm_office_tools")
 DICT_DIR = os.path.join(USER_DATA_DIR, "dictionary")
@@ -1179,9 +1184,16 @@ class Dashboard(Gtk.Window):
         self.rb_auto.connect("toggled", self.on_auto_detect_toggled)
 
         self.opt_cap = Gtk.CheckButton(label=self.t("opt_cap"))
-        self.opt_cap.set_active(True)
+        self.opt_cap.set_active(
+            text_options.capitalise_enabled() if text_options else True
+        )
+        self.opt_cap.connect("toggled", self.on_options_toggled)
+
         self.opt_space = Gtk.CheckButton(label=self.t("opt_space"))
-        self.opt_space.set_active(True)
+        self.opt_space.set_active(
+            text_options.spaces_enabled() if text_options else True
+        )
+        self.opt_space.connect("toggled", self.on_options_toggled)
 
         for widget in (self.rb_auto, self.opt_cap, self.opt_space):
             # CheckButton में set_xalign नहीं होता (v3.4.2)
@@ -1640,6 +1652,19 @@ class Dashboard(Gtk.Window):
 
         return False
 
+    def on_options_toggled(self, _widget=None):
+        """v3.8.76 — विकल्पों की स्थिति सहेजें, ताकि शॉर्टकट भी वही मानें।"""
+        if text_options is None:
+            return
+        try:
+            text_options.set_capitalise(self.opt_cap.get_active())
+            text_options.set_spaces(self.opt_space.get_active())
+        except OSError:
+            return
+
+        # पहले से दिख रहा परिणाम भी नए विकल्पों से बदल जाए
+        self.retranslate_now()
+
     # v3.8.66 — अतिरिक्त विकल्प असल में लागू हों
     SMALL_WORDS = {
         "of", "in", "the", "and", "to", "for", "a", "an", "on", "at", "by",
@@ -1677,13 +1702,21 @@ class Dashboard(Gtk.Window):
         return "\n".join(out)
 
     def apply_output_options(self, text):
+        """v3.8.76 — वही नियम जो इंजन (शॉर्टकट) में लगते हैं।"""
         if not text:
             return text
-        if self.opt_space.get_active():
-            text = self.clean_spaces(text)
-        if self.opt_cap.get_active():
-            text = self.auto_capitalise(text)
-        return text
+        if text_options is None:
+            if self.opt_space.get_active():
+                text = self.clean_spaces(text)
+            if self.opt_cap.get_active():
+                text = self.auto_capitalise(text)
+            return text
+
+        return text_options.apply_options(
+            text,
+            capitalise=self.opt_cap.get_active(),
+            spaces=self.opt_space.get_active(),
+        )
 
     def on_copy(self, *_args):
         buffer = self.output_view.get_buffer()

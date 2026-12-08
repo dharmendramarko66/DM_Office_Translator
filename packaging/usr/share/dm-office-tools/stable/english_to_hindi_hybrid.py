@@ -21,6 +21,11 @@
 # =========================================================
 import os
 import re
+
+try:
+    import text_options
+except ImportError:  # pragma: no cover
+    text_options = None
 import subprocess
 import sys
 
@@ -35,7 +40,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.75"
+    APP_VERSION = "3.8.76"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -1082,7 +1087,11 @@ def translate(text):
 
     result = result.strip()
 
-    return formal_register(result)
+    # v3.8.76 — अतिरिक्त विकल्प (कैपिटलाइजेशन / स्पेस) शॉर्टकट में भी लागू हों
+    final = formal_register(result)
+    if text_options is not None:
+        final = text_options.apply_options(final)
+    return final
 
 
 def main():
