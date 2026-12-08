@@ -3,7 +3,7 @@
 **Smart Office Hybrid Translator (SOHT) & Smart Dictionary Manager**\
 **स्मार्ट ऑफिस हाइब्रिड ट्रांसलेटर एवं स्मार्ट डिक्शनरी मैनेजर**
 
-[![Version](https://img.shields.io/badge/version-3.8.78-blue)](#version-history)
+[![Version](https://img.shields.io/badge/version-3.8.79-blue)](#version-history)
 [![Status](https://img.shields.io/badge/status-stable-success)](#)
 [![Platform](https://img.shields.io/badge/platform-Ubuntu%2024.04%2B-orange)](#system-requirements)
 
@@ -12,7 +12,7 @@
 
 | जानकारी | विवरण |
 |---|---|
-| **वर्तमान संस्करण** | 3.8.78 Stable |
+| **वर्तमान संस्करण** | 3.8.79 Stable |
 | **स्थिति** | Stable Release |
 | **प्लेटफ़ॉर्म** | Ubuntu Linux 24.04 LTS एवं बाद के संस्करण |
 | **डेवलपर** | Dharmendra Marko |
@@ -133,7 +133,7 @@ dm-office-tools-shortcuts test
 
 ### तरीका 1: Double-click से (अनुशंसित)
 
-1.  GitHub Releases से `dm-office-tools_3.8.78_amd64.deb` डाउनलोड करें।
+1.  GitHub Releases से `dm-office-tools_3.8.79_amd64.deb` डाउनलोड करें।
 2.  Downloads फ़ोल्डर खोलें।
 3.  `.deb` फ़ाइल पर Double-click करें।
 4.  Ubuntu Software / App Center खुलने पर **Install** पर क्लिक करें।
@@ -148,7 +148,7 @@ dm-office-tools-shortcuts test
 
 ``` bash
 cd ~/Downloads
-sudo apt install ./dm-office-tools_3.8.78_amd64.deb
+sudo apt install ./dm-office-tools_3.8.79_amd64.deb
 ```
 
 ### इंस्टॉलेशन की पुष्टि
@@ -162,7 +162,7 @@ dpkg -s dm-office-tools | grep -E "Package:|Version:|Status:"
 ``` text
 Package: dm-office-tools
 Status: install ok installed
-Version: 3.8.78
+Version: 3.8.79
 ```
 
 संस्करण जाँचने के लिए:
@@ -524,7 +524,8 @@ Installed translators इस path का उपयोग करते हैं:
 
 | Version | स्थिति | मुख्य बदलाव |
 |---|---|---|
-| **3.8.78** | Current Stable | "सहायता" की जगह "Feedback / सुझाव-प्रतिक्रिया" बटन |
+| **3.8.79** | Current Stable | Feedback लोगो PNG (पारदर्शी गोल), सभी लोगो PNG में |
+| **3.8.78** | Previous Release | Feedback बटन |
 | **3.8.77** | Previous Release | Tab से बटनों पर |
 | **3.8.76** | Previous Release | विकल्प शॉर्टकट में भी |
 | **3.8.75** | Previous Release | शॉर्टकट सूची सुधार |
@@ -645,8 +646,8 @@ terms के अंतर्गत उपलब्ध है।
 | **Developer** | Dharmendra Marko |
 | **Project** | DM Office Translator |
 | **Components** | Smart Office Hybrid Translator (SOHT) एवं Smart Dictionary Manager |
-| **Current Version** | 3.8.78 Stable |
-| **Package** | `dm-office-tools_3.8.78_amd64.deb` |
+| **Current Version** | 3.8.79 Stable |
+| **Package** | `dm-office-tools_3.8.79_amd64.deb` |
 | **Architecture** | amd64 |
 | **Repository** | `DM_Office_Translator` |
 
