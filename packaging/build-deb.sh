@@ -118,6 +118,8 @@ done
 
 # v3.8.36 — बैनर के तीन आइकन package में
 if [ -d "$PROJECT_DIR/icons" ]; then
+    # v3.8.78 — पुरानी icons न रह जाएँ
+    rm -rf "$SCRIPT_DIR/usr/share/dm-office-tools/icons"
     mkdir -p "$SCRIPT_DIR/usr/share/dm-office-tools/icons"
     cp -f "$PROJECT_DIR/icons/"*.png "$SCRIPT_DIR/usr/share/dm-office-tools/icons/"
 fi

@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.77"
+    APP_VERSION = "3.8.78"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -116,7 +116,8 @@ STRINGS = {
     "exit": {"hi": "⏻ बंद करें", "en": "⏻ Exit"},
     "ready": {"hi": "● तैयार…", "en": "● Ready…"},
     "language": {"hi": "🌐 भाषा", "en": "🌐 Language"},
-    "btn_help": {"hi": "सहायता", "en": "Help"},
+    "btn_help": {"hi": "Feedback", "en": "Feedback"},
+    "feedback_sub": {"hi": "सुझाव / प्रतिक्रिया", "en": "सुझाव / प्रतिक्रिया"},
     "btn_about": {"hi": "जानकारी", "en": "About"},
     "btn_language": {"hi": "भाषा", "en": "Language"},
     "office_default": {
@@ -201,6 +202,7 @@ window {
 .logo-dm { color: #ffd166; font-size: 42px; font-weight: bold; }
 .logo-rest { color: #ffffff; font-size: 42px; font-weight: bold; }
 .glossy-label { color: #ffffff; font-size: 13px; font-weight: bold; }
+.glossy-sub { color: #cfe2ff; font-size: 10px; }
 
 button.icon-plain {
     background-image: none;
@@ -633,8 +635,11 @@ class Dashboard(Gtk.Window):
         circles = Gtk.Box(spacing=14)
         circles.set_halign(Gtk.Align.END)
         circles.pack_start(
-            self.glossy_button("?", self.t("btn_help"), self.on_help,
-                               "grad-glossy", image_name="help"), False, False, 0
+            self.glossy_button(
+                "?", self.t("btn_help"), self.on_help,
+                "grad-glossy", image_name="feedback",
+                subtitle=self.t("feedback_sub"),
+            ), False, False, 0
         )
         circles.pack_start(
             self.glossy_button("ℹ", self.t("btn_about"), self.on_about,
@@ -689,7 +694,7 @@ class Dashboard(Gtk.Window):
 
     # ---------------- banner helpers ----------------
     def glossy_button(self, glyph, label_text, callback, css_class="grad-glossy",
-                      image_name=None):
+                      image_name=None, subtitle=None):
         """गोल चमकदार बटन, नीचे सफ़ेद नाम; image_name हो तो चित्र लगे।"""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
 
@@ -721,6 +726,13 @@ class Dashboard(Gtk.Window):
 
         box.pack_start(button, False, False, 0)
         box.pack_start(caption, False, False, 0)
+
+        # v3.8.78 — नीचे छोटा हिन्दी उपशीर्षक (सुझाव / प्रतिक्रिया)
+        if subtitle:
+            sub = Gtk.Label(label=subtitle)
+            sub.get_style_context().add_class("glossy-sub")
+            box.pack_start(sub, False, False, 0)
+
         return box
 
     def win_button(self, glyph, callback):
