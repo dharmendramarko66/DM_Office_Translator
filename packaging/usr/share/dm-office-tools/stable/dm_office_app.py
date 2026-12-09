@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.89"
+    APP_VERSION = "3.8.90"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -909,9 +909,9 @@ class Dashboard(Gtk.Window):
     def build_input_panel(self):
         card = self.card()
 
-        clear_button = self.button("✖", lambda *_: self.on_clear(None), "soft")
+        # v3.8.90 — हेडर का ✖ हटाया; नीचे Clear बटन पहले से है
         card.pack_start(
-            self.header_bar(f"⌨ {self.t('input_title')}", "panel-head-blue", clear_button),
+            self.header_bar(f"⌨ {self.t('input_title')}", "panel-head-blue"),
             False, False, 0,
         )
 
@@ -985,9 +985,9 @@ class Dashboard(Gtk.Window):
     def build_output_panel(self):
         card = self.card()
 
-        copy_icon = self.button("⧉", lambda *_: self.on_copy(None), "soft")
+        # v3.8.90 — हेडर का ⧉ हटाया; नीचे Copy बटन पहले से है
         card.pack_start(
-            self.header_bar(f"📋 {self.t('output_title')}", "panel-head-green", copy_icon),
+            self.header_bar(f"📋 {self.t('output_title')}", "panel-head-green"),
             False, False, 0,
         )
 
