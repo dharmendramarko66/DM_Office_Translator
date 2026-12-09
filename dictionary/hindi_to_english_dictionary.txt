@@ -5671,3 +5671,7 @@ Jabalpur=जबलपुर
 डीकोस्टा=D'Costa
 एक्का=Ekka
 डॉ=Dr
+अजीजगंज=Ajeejganj
+कुंआ=Kuan
+नं=No.
+जयप्रकाश=Jayprakash
