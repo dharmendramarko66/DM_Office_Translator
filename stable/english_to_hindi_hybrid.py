@@ -40,7 +40,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.88"
+    APP_VERSION = "3.8.89"
 
 # ---------------------------------------------------------
 # Paths / configuration

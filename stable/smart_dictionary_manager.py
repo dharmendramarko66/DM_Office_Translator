@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.88"
+    APP_VERSION = "3.8.89"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -709,6 +709,9 @@ class DictionaryPanel(Gtk.Box):
         self.search_entry = Gtk.Entry()
         self.search_entry.set_placeholder_text("🔍 शब्द खोजें…")
         self.search_entry.connect("changed", self.on_search_changed)
+        # v3.8.89 — हिन्दी टाइपिंग में अक्षर पहले "preedit" में रहता है;
+        # तब तक entry खाली रहती है, इसलिए उसे भी पढ़ें
+        self.search_entry.connect("preedit-changed", self.on_search_preedit)
         self.search_entry.connect("activate", self.on_search_activate)
         self.search_frame.pack_start(self.search_entry, False, False, 0)
 
@@ -918,6 +921,18 @@ class DictionaryPanel(Gtk.Box):
     # ------------------------------------------------------------
     # Search
     # ------------------------------------------------------------
+    def on_search_preedit(self, _entry, preedit):
+        """IME की अधूरी अवस्था में भी खोज चले।"""
+        self._preedit = preedit or ""
+        self.on_search_changed(None)
+
+    def search_query(self):
+        """entry का पाठ; खाली हो तो IME का preedit।"""
+        text = self.search_entry.get_text().strip()
+        if not text:
+            text = getattr(self, "_preedit", "").strip()
+        return text
+
     def on_search_changed(self, _widget):
         """v3.8.86 — हर अक्षर पर नहीं; 120ms रुकने पर एक बार।"""
         source = getattr(self, "_search_source", None)
@@ -936,7 +951,7 @@ class DictionaryPanel(Gtk.Box):
         # इसलिए साफ़-साफ़ दिखाएँ
         try:
             if (
-                self.search_entry.get_text().strip()
+                self.search_query()
                 and self.search_entry.is_focus()
                 and len(self.suggestion_store) > 0
             ):
@@ -1020,7 +1035,7 @@ class DictionaryPanel(Gtk.Box):
 
     def on_search_activate(self, _entry):
         """Enter दबाने पर पहला मिलता शब्द खोलें।"""
-        query = self.search_entry.get_text().strip().casefold()
+        query = self.search_query().casefold()
         if not query:
             return
         for key in getattr(self, "all_keys", []):
@@ -1062,7 +1077,7 @@ class DictionaryPanel(Gtk.Box):
         if not self.rb_update.get_active():
             return
 
-        query = self.search_entry.get_text().strip().casefold()
+        query = self.search_query().casefold()
 
         # v3.8.60 — चुनी हुई श्रेणी (0 = सभी श्रेणियाँ)
         chosen_index = 0
@@ -1130,10 +1145,11 @@ class DictionaryPanel(Gtk.Box):
             self.suggestion_store.append([key])
 
         shown = len(matches) if len(matches) <= 50 else 50
+        preview = " · ".join(matches[:5])
         self.match_label.set_markup(
             f"<span size='small' color='#2980b9'>{len(matches)} शब्द मिले"
             f"{'' if len(matches) <= 50 else f' (पहले {shown} दिख रहे हैं)'}"
-            " — सूची से चुनें, या Enter दबाएँ</span>"
+            f" — {preview}</span>"
         )
 
         if len(matches) == 1 and len(query) >= 2:
