@@ -38,7 +38,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.9.0"
+    APP_VERSION = "3.9.1"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -265,6 +265,7 @@ H2E_CONSONANTS = {
     "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
     "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
     "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+    "ज्ञ": "gy",   # v3.9.1 — ज्ञानेश्वर → Gyaneshwar
     "य": "y", "र": "r", "ल": "l", "व": "w",
     "श": "sh", "ष": "sh", "स": "s", "ह": "h",
     "ड़": "d", "ढ़": "dh",
@@ -349,6 +350,20 @@ def _h2e_units(word):
             i += 1
             continue
 
+        # v3.9.1 — ज + ् + ञ = ज्ञ (एक अक्षर, "gy")
+        if word.startswith("ज्ञ", i):
+            i += 3
+            matra = None
+            halant = False
+            if i < len(word) and word[i] == H2E_HALANT:
+                halant = True
+                i += 1
+            elif i < len(word) and word[i] in H2E_MATRAS:
+                matra = word[i]
+                i += 1
+            units.append({"kind": "cons", "ch": "ज्ञ", "matra": matra, "halant": halant})
+            continue
+
         if ch in H2E_CONSONANTS:
             i += 1
             matra = None
@@ -364,6 +379,19 @@ def _h2e_units(word):
 
         if ch in H2E_VOWELS:
             units.append({"kind": "other", "text": H2E_VOWELS[ch]})
+            i += 1
+            continue
+
+        if ch in ("ं", "ँ"):
+            # v3.9.1 — चंपा → Champa, शंभू → Shambhu; बाकी जगह n (पंकज → Pankaj)
+            nxt = ""
+            j = i + 1
+            while j < len(word) and word[j] in (" ", "\u093c"):
+                j += 1
+            if j < len(word):
+                nxt = word[j]
+            text = "m" if nxt in ("प", "फ", "ब", "भ", "म") else "n"
+            units.append({"kind": "other", "text": text})
             i += 1
             continue
 

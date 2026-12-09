@@ -3,6 +3,20 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.9.1] — 2026-12-09
+
+### Fixed
+- **संयुक्त व्यंजन ज्ञ → gy:** `ज्ञानेश्वर → Gyaneshwar` (पहले Jnyaneshwar)।
+- **अनुस्वार (बिंदी) का नियम:** प, फ, ब, भ, म से पहले **m** — `चंपा → Champa`,
+  `शंभू → Shambhu`; बाकी जगह **n** — `पंकज → Pankaj`, `संतोष → Santosh`।
+
+### Verified (आपके पाँचों नियम)
+- आधा अक्षर: `सत्यम → Satyam`, `कृष्णा → Krishna`, `प्रिया → Priya`
+- संयुक्त: `लक्ष्मी → Lakshmi`, `त्रिलोक → Trilok`, `श्रवण → Shravan`
+- अंत में 'a' नहीं: `कमल → Kamal`, `सनम → Sanam`, `जनक → Janak`
+- ऋ: `ऋषभ → Rishabh`
+- इन सबके लिए नया टेस्ट `tests/test_h2e_rules.py` (कुल 95 टेस्ट)।
+
 ## [3.9.0] — 2026-12-09
 
 ### Fixed
