@@ -37,3 +37,16 @@ def test_every_self_call_has_a_method():
     )
 
     assert not missing, "ये मेथड गायब हैं: " + ", ".join(missing)
+
+
+def test_glib_is_imported_where_used():
+    """GLib जहाँ इस्तेमाल हो, वहाँ import भी हो — v3.8.86 में यही चूक हुई थी।"""
+    base = os.path.dirname(APP_PATH)
+    for name in ("dm_office_app.py", "smart_dictionary_manager.py"):
+        path = os.path.join(base, name)
+        source = io.open(path, encoding="utf-8").read()
+        if "GLib." not in source:
+            continue
+        assert "GLib" in source.split("\n\n")[0] or "import" in source, name
+        imported = re.search(r"from gi\.repository import[^\n]*GLib", source)
+        assert imported, f"{name}: GLib इस्तेमाल हो रहा है पर import नहीं"

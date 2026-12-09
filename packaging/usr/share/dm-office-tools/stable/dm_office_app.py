@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.86"
+    APP_VERSION = "3.8.87"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -132,7 +132,7 @@ STRINGS = {
     "feat1": {"hi": "हाइब्रिड डिक्शनरी", "en": "Hybrid dictionary"},
     "feat1s": {"hi": "(≈ 5000 शब्द)", "en": "(≈ 5000 words)"},
     "feat2": {"hi": "जिला / तहसील / थाना", "en": "District / Tehsil / Thana"},
-    "feat2s": {"hi": "विशेष शब्दावली", "en": "special vocabulary"},
+    "feat2s": {"hi": "विशेष शब्दावली", "en": "Special vocabulary"},
     "feat3": {"hi": "कार्यालयीन शब्दावली", "en": "Office vocabulary"},
     "feat3s": {"hi": "(Court, Revenue etc.)", "en": "(Court, Revenue etc.)"},
     "feat4": {"hi": "नाम, पद एवं पदनाम", "en": "Names and designations"},

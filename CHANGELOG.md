@@ -3,6 +3,17 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.87] — 2026-12-09
+
+### Fixed
+- **Dictionary Manager खुल ही नहीं रहा था:** v3.8.86 में `GLib` का इस्तेमाल जोड़ा गया पर
+  उसका import नहीं — इसलिए खिड़की बनते ही त्रुटि आती थी। अब `GLib` import हो गया है।
+- **छोटे अक्षर:** "special vocabulary" → **"Special vocabulary"**।
+
+### Added
+- टेस्ट `test_glib_is_imported_where_used` — जहाँ GLib इस्तेमाल हो वहाँ import भी हो, यह अब
+  बिल्ड से पहले जाँचा जाता है (कुल 78 टेस्ट)।
+
 ## [3.8.86] — 2026-12-09
 
 ### Changed
