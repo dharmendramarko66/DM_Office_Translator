@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.79"
+    APP_VERSION = "3.8.80"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -116,8 +116,9 @@ STRINGS = {
     "exit": {"hi": "⏻ बंद करें", "en": "⏻ Exit"},
     "ready": {"hi": "● तैयार…", "en": "● Ready…"},
     "language": {"hi": "🌐 भाषा", "en": "🌐 Language"},
-    "btn_help": {"hi": "Feedback", "en": "Feedback"},
-    "feedback_sub": {"hi": "सुझाव / प्रतिक्रिया", "en": "सुझाव / प्रतिक्रिया"},
+    "btn_help": {"hi": "सुझाव / प्रतिक्रिया", "en": "Feedback"},
+    # उपशीर्षक सिर्फ़ अंग्रेज़ी में (हिन्दी में नाम ही हिन्दी में है)
+    "feedback_sub": {"hi": "", "en": "सुझाव / प्रतिक्रिया"},
     "btn_about": {"hi": "जानकारी", "en": "About"},
     "btn_language": {"hi": "भाषा", "en": "Language"},
     "office_default": {
@@ -728,7 +729,7 @@ class Dashboard(Gtk.Window):
         box.pack_start(caption, False, False, 0)
 
         # v3.8.78 — नीचे छोटा हिन्दी उपशीर्षक (सुझाव / प्रतिक्रिया)
-        if subtitle:
+        if subtitle and subtitle.strip():
             sub = Gtk.Label(label=subtitle)
             sub.get_style_context().add_class("glossy-sub")
             box.pack_start(sub, False, False, 0)
@@ -2037,7 +2038,7 @@ class Dashboard(Gtk.Window):
         """Help — फ़ीडबैक के लिए GitHub Issues खोलें।"""
         self.open_url(GITHUB_ISSUES_URL)
         self.simple_dialog(
-            "सहायता / Help",
+            "Feedback / सुझाव-प्रतिक्रिया",
             (
                 "फ़ीडबैक, सुझाव या समस्या के लिए GitHub Issues खोल दिया गया है:\n"
                 f"{GITHUB_ISSUES_URL}\n\n"
