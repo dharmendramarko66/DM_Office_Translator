@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.97"
+    APP_VERSION = "3.8.98"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -1466,6 +1466,10 @@ class DictionaryPanel(Gtk.Box):
     # Bulk add / import / export / backups
     # ------------------------------------------------------------
     def on_bulk_add(self, _widget):
+        # v3.8.98 — पिछड़ी हुई लोड पूरी करें, वरना duplicate पहचान नहीं होती
+        if not getattr(self, "dictionary", None):
+            self.load_dictionary()
+
         dialog = Gtk.Dialog(
             title=self.t("एक साथ कई शब्द जोड़ें"), transient_for=self.get_toplevel(), modal=True
         )
@@ -1563,10 +1567,11 @@ class DictionaryPanel(Gtk.Box):
                 apply_bulk_category(key)
                 added += 1
             elif self.dictionary[existing] == value:
-                unchanged += 1  # पहले से वही meaning — अपने आप छोड़ा गया
+                unchanged += 1
+                duplicates.append((existing, value, True))  # v3.8.98 — फिर भी पूछें
                 continue
             else:
-                duplicates.append((existing, value))
+                duplicates.append((existing, value, False))
 
         # 2) मौजूदा शब्दों के लिए एक-एक करके पूछें:
         #    स्किप / ओवरराइट / सभी स्किप / सभी ओवरराइट
@@ -1574,7 +1579,10 @@ class DictionaryPanel(Gtk.Box):
         skipped = 0
         bulk_choice = None
 
-        for key, value in duplicates:
+        for item in duplicates:
+            key, value = item[0], item[1]
+            same_value = item[2] if len(item) > 2 else False
+
             if bulk_choice == "overwrite":
                 self.dictionary[key] = value
                 apply_bulk_category(key)
@@ -1585,7 +1593,7 @@ class DictionaryPanel(Gtk.Box):
                 continue
 
             choice = self.ask_duplicate_action(
-                key, self.dictionary.get(key, ""), value
+                key, self.dictionary.get(key, ""), value, same_value=same_value
             )
 
             if choice == "overwrite":
@@ -1763,7 +1771,7 @@ class DictionaryPanel(Gtk.Box):
         )
         self.update_suggestions()
 
-    def ask_duplicate_action(self, key, old_value, new_value):
+    def ask_duplicate_action(self, key, old_value, new_value, same_value=False):
         """मौजूदा शब्द के लिए विकल्प: स्किप / ओवरराइट / सभी स्किप / सभी ओवरराइट।"""
         dialog = Gtk.Dialog(
             title=self.t("शब्द पहले से मौजूद है"), transient_for=self.get_toplevel(), modal=True
@@ -1779,8 +1787,14 @@ class DictionaryPanel(Gtk.Box):
         label = Gtk.Label()
         label.set_xalign(0)
         label.set_line_wrap(True)
+        if same_value:
+            extra = "यह शब्द पहले से इसी meaning के साथ मौजूद है।\n\n"
+        else:
+            extra = ""
+
         label.set_markup(
             f"<b>{key}</b> पहले से dictionary में है।\n\n"
+            f"{extra}"
             f"पुराना meaning:  <b>{old_value}</b>\n"
             f"नया meaning:     <b>{new_value}</b>\n\n"
             "ओवरराइट करें, या पुराना रहने दें (स्किप)?\n"
