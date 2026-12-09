@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.99"
+    APP_VERSION = "3.9.0"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -1424,9 +1424,35 @@ class Dashboard(Gtk.Window):
         try:
             self.reload_dictionary()
             self.refresh_placeholder()
+            # v3.9.0 — हर 2 सेकंड dictionary फ़ाइलें जाँचें
+            if not getattr(self, "_dict_watch_source", None):
+                self._dict_watch_source = GLib.timeout_add_seconds(
+                    2, self.watch_dictionary_files
+                )
         except Exception:
             pass
         return False
+
+    def dictionary_signature(self):
+        """v3.9.0 — दोनों dictionary फ़ाइलों की mtime+size।"""
+        parts = []
+        for name in (sdm.E2H_FILENAME, sdm.H2E_FILENAME):
+            path = os.path.join(DICT_DIR, name)
+            try:
+                stat = os.stat(path)
+                parts.append((int(stat.st_mtime), stat.st_size))
+            except OSError:
+                parts.append((0, 0))
+        return tuple(parts)
+
+    def watch_dictionary_files(self):
+        """Manager में बदलाव होते ही पैनल के आँकड़े अपने आप ताज़ा करें।"""
+        try:
+            if self.dictionary_signature() != getattr(self, "_dict_signature", None):
+                self.reload_dictionary()
+        except Exception:
+            pass
+        return True
 
     def reload_dictionary(self):
         e2h_path = os.path.join(DICT_DIR, sdm.E2H_FILENAME)
@@ -1443,6 +1469,8 @@ class Dashboard(Gtk.Window):
         total = len(self.dict_entries["E2H"]) + len(self.dict_entries["H2E"])
         e2h_count = len(self.dict_entries["E2H"])
         h2e_count = len(self.dict_entries["H2E"])
+
+        self._dict_signature = self.dictionary_signature()
 
         self.side_e2h.set_markup(f"<b>{e2h_count}</b>")
         self.side_h2e.set_markup(f"<b>{h2e_count}</b>")
