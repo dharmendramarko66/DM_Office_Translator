@@ -82,3 +82,13 @@ def test_manager_module_imports(tmp_path):
 
     assert result.returncode == 0, result.stderr[-800:]
     assert "ok" in result.stdout
+
+
+def test_manager_uses_only_its_own_methods():
+    """Manager में Dashboard वाले मेथड (जैसे set_status) न आ जाएँ — v3.8.97 में यही चूक हुई थी।"""
+    path = os.path.join(STABLE, "smart_dictionary_manager.py")
+    source = open(path, encoding="utf-8").read()
+
+    forbidden = ("self.set_status(", "self.reload_dictionary(", "self.mode_summary(")
+    for name in forbidden:
+        assert name not in source, f"Manager में Dashboard का मेथड: {name}"

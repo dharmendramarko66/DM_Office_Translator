@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.98"
+    APP_VERSION = "3.8.99"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -1530,9 +1530,11 @@ class DictionaryPanel(Gtk.Box):
                 self.rb_e2h.set_active(True)
             self.current_mode = detected
             self.load_dictionary()
-            self.set_status(
-                "✔ भाषा पहचानी गई — "
+            # v3.8.99 — Manager में set_status नहीं है; status_label इस्तेमाल करें
+            self.status_label.set_markup(
+                "<span weight='bold' foreground='#27ae60'>✔ "
                 + ("हिन्दी → अंग्रेज़ी" if detected == "H2E" else "अंग्रेज़ी → हिन्दी")
+                + " (भाषा पहचानी गई)</span>"
             )
 
         pairs, errors = parse_bulk_text(text, self.current_mode)
