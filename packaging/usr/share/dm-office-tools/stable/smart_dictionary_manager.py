@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.93"
+    APP_VERSION = "3.8.95"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -445,7 +445,8 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 # ---------------------------------------------------------
 # v3.8.93 — Dictionary Manager भी ऐप की भाषा में
 # ---------------------------------------------------------
-LANG_FILE = os.path.join(USER_DATA_DIR, "ui_language")
+# v3.8.94 — इस फ़ाइल में USER_DATA_DIR नहीं है, इसलिए सीधा पथ
+LANG_FILE = os.path.expanduser("~/.dm_office_tools/ui_language")
 
 
 def current_ui_language():

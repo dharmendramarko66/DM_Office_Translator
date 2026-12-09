@@ -3,6 +3,24 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.95] — 2026-12-09
+
+### Changed
+- **Dictionary Manager पैनल में तीन पंक्तियाँ:** अब सिर्फ़ "Total Entries" नहीं, बल्कि —
+  **English-Hindi Dictionary** (संख्या), **Hindi-English Dictionary** (संख्या) और
+  **Total Entries** — तीनों एक सीध में, संख्या दाईं ओर।
+
+## [3.8.94] — 2026-12-09
+
+### Fixed
+- **ऐप खुल नहीं रहा था:** v3.8.93 में Manager में भाषा पढ़ने के लिए `USER_DATA_DIR` इस्तेमाल हुआ,
+  जो उस फ़ाइल में परिभाषित ही नहीं है — module import होते ही `NameError` आता था।
+  अब सीधा पथ (`~/.dm_office_tools/ui_language`) वापरला जाता है।
+
+### Added
+- टेस्ट `tests/test_manager_import.py` — Manager का module नकली GTK के साथ import करके चलाया जाता है,
+  इस तरह module-स्तर के गायब नाम बिल्ड से पहले पकड़े जाएँगे (कुल 79 टेस्ट)।
+
 ## [3.8.93] — 2026-12-09
 
 ### Added

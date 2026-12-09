@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.93"
+    APP_VERSION = "3.8.95"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -97,7 +97,9 @@ STRINGS = {
     "dict_title": {"hi": "Dictionary Manager", "en": "Dictionary Manager"},
     "btn_new": {"hi": "➕ नया शब्द जोड़ें", "en": "➕ Add New Word"},
     "btn_edit": {"hi": "✏️ शब्द सुधारें / खोजें और हटाएँ", "en": "✏️ Edit / Search / Delete"},
-    "entries": {"hi": "कुल entries: ", "en": "Total Entries: "},
+    "entries": {"hi": "कुल प्रविष्टियाँ", "en": "Total Entries"},
+    "dict_e2h": {"hi": "अंग्रेज़ी-हिन्दी डिक्शनरी", "en": "English-Hindi Dictionary"},
+    "dict_h2e": {"hi": "हिन्दी-अंग्रेज़ी डिक्शनरी", "en": "Hindi-English Dictionary"},
     "tips_title": {"hi": "💡 त्वरित सुझाव", "en": "💡 Quick Tips"},
     "tip1": {"hi": "तेज़ अनुवाद के लिए शब्दकोश का उपयोग करें।",
              "en": "Use the dictionary for fast translation."},
@@ -1059,11 +1061,36 @@ class Dashboard(Gtk.Window):
             False, False, 0,
         )
 
-        self.side_status = Gtk.Label()
-        self.side_status.set_xalign(0)
-        self.side_status.set_line_wrap(True)
-        self.side_status.get_style_context().add_class("hint")
-        body.pack_start(self.side_status, False, False, 0)
+        # v3.8.95 — तीन पंक्तियाँ: अंग्रेज़ी-हिन्दी, हिन्दी-अंग्रेज़ी, कुल
+        counts = Gtk.Grid()
+        counts.set_column_spacing(6)
+        counts.set_row_spacing(4)
+
+        self.side_e2h = Gtk.Label()
+        self.side_h2e = Gtk.Label()
+        self.side_total = Gtk.Label()
+        self.side_status = self.side_total  # पुराना नाम भी काम करता रहे
+
+        rows = (
+            (self.t("dict_e2h"), self.side_e2h),
+            (self.t("dict_h2e"), self.side_h2e),
+            (self.t("entries"), self.side_total),
+        )
+
+        for row_index, (text, value_label) in enumerate(rows):
+            name_label = Gtk.Label(label=text)
+            name_label.set_xalign(0)
+            name_label.set_line_wrap(True)
+            name_label.set_hexpand(True)
+            name_label.get_style_context().add_class("hint")
+            counts.attach(name_label, 0, row_index, 1, 1)
+
+            value_label.set_xalign(1)
+            value_label.set_use_markup(True)
+            value_label.get_style_context().add_class("hint")
+            counts.attach(value_label, 1, row_index, 1, 1)
+
+        body.pack_start(counts, False, False, 0)
 
         card.pack_start(body, False, False, 0)
         return card
@@ -1407,7 +1434,12 @@ class Dashboard(Gtk.Window):
             self.dict_entries = {"E2H": {}, "H2E": {}}
 
         total = len(self.dict_entries["E2H"]) + len(self.dict_entries["H2E"])
-        self.side_status.set_markup(f"{self.t('entries')}<b>{total}</b>")
+        e2h_count = len(self.dict_entries["E2H"])
+        h2e_count = len(self.dict_entries["H2E"])
+
+        self.side_e2h.set_markup(f"<b>{e2h_count}</b>")
+        self.side_h2e.set_markup(f"<b>{h2e_count}</b>")
+        self.side_total.set_markup(f"<b>{total}</b>")
 
     def auto_detect_enabled(self):
         return not os.path.exists(AUTO_DETECT_OFF_MARKER)
