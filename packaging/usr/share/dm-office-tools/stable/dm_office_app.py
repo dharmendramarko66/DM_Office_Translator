@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.91"
+    APP_VERSION = "3.8.92"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -52,8 +52,11 @@ ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
 GITHUB_ISSUES_URL = GITHUB_URL + "/issues"
 
-# v3.8.36 — बैनर के तीन गोल बटनों के चित्र
-ICON_PIXELS = 32   # v3.8.39 — बटन पर चित्र का आकार (बदलना हो तो यहीं)
+# v3.8.36 — बैनर के तीन गोल बटनों के चित्र (v3.8.39 — बदलना हो तो यहीं)
+ICON_PIXELS = 32
+
+# v3.8.92 — इनपुट और परिणाम के खाने एक ही न्यूनतम चौड़ाई के रहें
+PANEL_MIN_WIDTH = 480
 ICON_DIRS = (
     "/usr/share/dm-office-tools/icons",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "icons"),
@@ -907,6 +910,9 @@ class Dashboard(Gtk.Window):
 
     def build_input_panel(self):
         card = self.card()
+        # v3.8.92 — इनपुट और परिणाम दोनों बराबर चौड़ाई के
+        card.set_size_request(PANEL_MIN_WIDTH, -1)
+        card.set_hexpand(True)
 
         # v3.8.90 — हेडर का ✖ हटाया; नीचे Clear बटन पहले से है
         card.pack_start(
@@ -983,6 +989,9 @@ class Dashboard(Gtk.Window):
 
     def build_output_panel(self):
         card = self.card()
+        # v3.8.92 — इनपुट और परिणाम दोनों बराबर चौड़ाई के
+        card.set_size_request(PANEL_MIN_WIDTH, -1)
+        card.set_hexpand(True)
 
         # v3.8.90 — हेडर का ⧉ हटाया; नीचे Copy बटन पहले से है
         card.pack_start(
