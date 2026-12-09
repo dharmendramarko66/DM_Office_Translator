@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.96"
+    APP_VERSION = "3.8.97"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -207,6 +207,41 @@ def validate_entry(key, value, direction):
             problems.append("English → Hindi dictionary में Meaning हिन्दी में होना चाहिए।")
 
     return problems
+
+
+def detect_bulk_direction(text):
+    """v3.8.97 — एक साथ चिपकाए पाठ की भाषा देखकर दिशा बताएँ।
+
+    शब्द (key) देवनागरी में हों → H2E, लैटिन में हों → E2H, मिले-जुले हों → None।
+    """
+    devanagari = 0
+    latin = 0
+
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+
+        key = line
+        for separator in ("=", "\t", ","):
+            if separator in line:
+                key = line.split(separator, 1)[0]
+                break
+
+        for ch in key:
+            if "\u0900" <= ch <= "\u097F":
+                devanagari += 1
+            elif ch.isalpha():
+                latin += 1
+
+    total = devanagari + latin
+    if total < 2:
+        return None
+    if devanagari / total >= 0.6:
+        return "H2E"
+    if latin / total >= 0.6:
+        return "E2H"
+    return None
 
 
 def parse_bulk_text(text, direction):
@@ -1481,6 +1516,20 @@ class DictionaryPanel(Gtk.Box):
 
         if response != Gtk.ResponseType.OK:
             return
+
+        # v3.8.97 — चिपकाए पाठ की भाषा देखकर सही dictionary चुनें
+        detected = detect_bulk_direction(text)
+        if detected and detected != self.current_mode:
+            if detected == "H2E":
+                self.rb_h2e.set_active(True)
+            else:
+                self.rb_e2h.set_active(True)
+            self.current_mode = detected
+            self.load_dictionary()
+            self.set_status(
+                "✔ भाषा पहचानी गई — "
+                + ("हिन्दी → अंग्रेज़ी" if detected == "H2E" else "अंग्रेज़ी → हिन्दी")
+            )
 
         pairs, errors = parse_bulk_text(text, self.current_mode)
         if not pairs:
