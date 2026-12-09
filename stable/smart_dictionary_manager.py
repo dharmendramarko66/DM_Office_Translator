@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.92"
+    APP_VERSION = "3.8.93"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -441,6 +441,93 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 
+
+# ---------------------------------------------------------
+# v3.8.93 — Dictionary Manager भी ऐप की भाषा में
+# ---------------------------------------------------------
+LANG_FILE = os.path.join(USER_DATA_DIR, "ui_language")
+
+
+def current_ui_language():
+    """ऐप की चुनी हुई भाषा (hi/en)।"""
+    try:
+        with io.open(LANG_FILE, encoding="utf-8") as fh:
+            code = fh.read().strip()
+        if code in ("hi", "en"):
+            return code
+    except OSError:
+        pass
+    return "hi"
+
+
+# हिन्दी पाठ → अंग्रेज़ी पाठ (भाषा अंग्रेज़ी होने पर यही दिखेगा)
+EN_TEXT = {
+    "भाषा दिशा": "Language Direction",
+    "Auto भाषा पहचान": "Auto language detect",
+    "➕ नया शब्द जोड़ें": "➕ Add new word",
+    "✏️ शब्द सुधारें / खोजें और हटाएँ": "✏️ Edit / search / delete",
+    "🔍 शब्द खोजें…": "🔍 Search word…",
+    "श्रेणी:": "Category:",
+    "सभी श्रेणियाँ": "All categories",
+    "शब्द विवरण": "Word details",
+    "श्रेणी / Category": "Category",
+    "💾 जोड़ें / सहेजें": "💾 Add / Save",
+    "🗑 हटाएँ": "🗑 Delete",
+    "✖ साफ़ करें": "✖ Clear",
+    "डेटा & प्रबंधन": "Data & Management",
+    "📋 एक साथ कई शब्द": "📋 Many words at once",
+    "🏷 श्रेणी बाँटें": "🏷 Classify categories",
+    "तैयार": "Ready",
+    "शब्द सुधारें / खोजें": "Edit / search word",
+    "टाइप करते ही भाषा पहचानें और सही dictionary चुनें।":
+        "Language is detected as you type; the right dictionary is chosen.",
+    "शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे":
+        "Start typing — suggestions appear automatically",
+    "कोई शब्द नहीं मिला": "No word found",
+    "Entry ठीक नहीं है": "Entry is not valid",
+    "Duplicate शब्द": "Duplicate word",
+    "शब्द सुधार दिया गया": "Word updated",
+    "शब्द जोड़ दिया गया": "Word added",
+    "कोई record नहीं चुना": "No record selected",
+    "पहले खोज से कोई शब्द चुनें।": "Choose a word from the search first.",
+    "शब्द हटाएँ": "Delete word",
+    "शब्द हटा दिया गया": "Word deleted",
+    "एक साथ कई शब्द जोड़ें": "Add many words at once",
+    "रद्द करें": "Cancel",
+    "जोड़ें": "Add",
+    "श्रेणी (Category):": "Category:",
+    "कुछ जोड़ने को नहीं मिला": "Nothing to add",
+    "कोई valid पंक्ति नहीं मिली।": "No valid line found.",
+    "श्रेणी बाँटना": "Classify categories",
+    "श्रेणी बाँटें": "Classify categories",
+    "श्रेणी सहेजी नहीं जा सकी": "Category could not be saved",
+    "श्रेणी बाँट दी गई": "Categories assigned",
+    "शब्द पहले से मौजूद है": "Word already exists",
+    "⏭ स्किप करें": "⏭ Skip",
+    "🔁 ओवरराइट करें": "🔁 Overwrite",
+    "सभी स्किप": "Skip all",
+    "सभी ओवरराइट": "Overwrite all",
+    "Dictionary Import करें": "Import dictionary",
+    "Import पूरा": "Import complete",
+    "Dictionary Export करें": "Export dictionary",
+    "Export पूरा": "Export complete",
+    "Backups — देखें / Restore करें": "Backups — view / restore",
+    "बंद करें": "Close",
+    "चुना Backup Restore करें": "Restore selected backup",
+    "अभी Backup बनाएँ": "Create backup now",
+    "आकार": "Size",
+    "कोई Backup नहीं चुना": "No backup selected",
+    "पहले सूची से कोई backup चुनें।": "Choose a backup from the list first.",
+    "Restore करें?": "Restore?",
+    "Restore पूरा": "Restore complete",
+    "Dictionaries वापस लौटा दी गईं।": "Dictionaries have been restored.",
+    "आज का automatic backup बन गया": "Today's automatic backup created",
+    "Undo के लिए कुछ नहीं है।": "Nothing to undo.",
+    "Dictionary file पढ़ी नहीं जा सकी:\n\n{exc}": "Dictionary file could not be read:\n\n{exc}",
+    "Dictionary save नहीं हो सकी:\n\n{exc}": "Dictionary could not be saved:\n\n{exc}",
+}
+
+
 class DictionaryPanel(Gtk.Box):
     """Dictionary Manager का UI हिस्सा — किसी भी window में लगाया जा सकता है।"""
 
@@ -453,6 +540,9 @@ class DictionaryPanel(Gtk.Box):
         self.e2h_dict_file = os.path.join(self.dict_dir, E2H_FILENAME)
         self.h2e_dict_file = os.path.join(self.dict_dir, H2E_FILENAME)
         self.legacy_e2h_dict_file = os.path.join(self.dict_dir, "dictionary.txt")
+
+        # v3.8.93 — Manager ऐप की भाषा में
+        self.lang = current_ui_language()
 
         self.current_mode = "E2H"
         self.dictionary = {}
@@ -479,6 +569,12 @@ class DictionaryPanel(Gtk.Box):
         except Exception:
             pass
         return False
+
+    def t(self, text):
+        """ऐप की भाषा के अनुसार पाठ (हिन्दी ही कुंजी है)।"""
+        if getattr(self, "lang", "hi") == "hi":
+            return text
+        return EN_TEXT.get(text, text)
 
     def current_dict_file(self):
         if self.current_mode == "H2E":
@@ -534,7 +630,7 @@ class DictionaryPanel(Gtk.Box):
             self.show_message(
                 Gtk.MessageType.INFO,
                 "Undo",
-                "Undo के लिए कुछ नहीं है।",
+                self.t("Undo के लिए कुछ नहीं है।"),
             )
             return
 
@@ -678,13 +774,13 @@ class DictionaryPanel(Gtk.Box):
         outer.pack_start(header, False, False, 0)
 
         # ---------- भाषा दिशा ----------
-        lang_card = self.make_card("भाषा दिशा")
+        lang_card = self.make_card(self.t("भाषा दिशा"))
         lang_row = Gtk.Box(spacing=14)
         self.rb_e2h = Gtk.RadioButton.new_with_label_from_widget(None, "English → Hindi")
         self.rb_h2e = Gtk.RadioButton.new_with_label_from_widget(self.rb_e2h, "Hindi → English")
         self.rb_e2h.connect("toggled", self.on_dictionary_mode_changed)
         self.rb_h2e.connect("toggled", self.on_dictionary_mode_changed)
-        self.chk_auto = Gtk.CheckButton(label="Auto भाषा पहचान")
+        self.chk_auto = Gtk.CheckButton(label=self.t("Auto भाषा पहचान"))
         self.chk_auto.set_active(True)
         lang_row.pack_start(self.rb_e2h, False, False, 0)
         lang_row.pack_start(self.rb_h2e, False, False, 0)
@@ -695,9 +791,9 @@ class DictionaryPanel(Gtk.Box):
         # ---------- काम का चुनाव + खोज ----------
         action_card = self.make_card()
         action_row = Gtk.Box(spacing=10, homogeneous=True)
-        self.rb_new = Gtk.RadioButton.new_with_label_from_widget(None, "➕ नया शब्द जोड़ें")
+        self.rb_new = Gtk.RadioButton.new_with_label_from_widget(None, self.t("➕ नया शब्द जोड़ें"))
         self.rb_update = Gtk.RadioButton.new_with_label_from_widget(
-            self.rb_new, "✏️ शब्द सुधारें / खोजें और हटाएँ"
+            self.rb_new, self.t("✏️ शब्द सुधारें / खोजें और हटाएँ")
         )
         self.rb_new.connect("toggled", self.on_mode_changed)
         self.rb_update.connect("toggled", self.on_mode_changed)
@@ -707,7 +803,7 @@ class DictionaryPanel(Gtk.Box):
 
         self.search_frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.search_entry = Gtk.Entry()
-        self.search_entry.set_placeholder_text("🔍 शब्द खोजें…")
+        self.search_entry.set_placeholder_text(self.t("🔍 शब्द खोजें…"))
         self.search_entry.connect("changed", self.on_search_changed)
         # v3.8.89 — हिन्दी टाइपिंग में अक्षर पहले "preedit" में रहता है;
         # तब तक entry खाली रहती है, इसलिए उसे भी पढ़ें
@@ -717,11 +813,11 @@ class DictionaryPanel(Gtk.Box):
 
         # v3.8.60 — श्रेणी के अनुसार छाँटें (मौजूदा dictionary ही, कोई नया फ़ॉर्मैट नहीं)
         filter_row = Gtk.Box(spacing=6)
-        filter_label = Gtk.Label(label="श्रेणी:")
+        filter_label = Gtk.Label(label=self.t("श्रेणी:"))
         filter_row.pack_start(filter_label, False, False, 0)
 
         self.search_category = Gtk.ComboBoxText()
-        self.search_category.append_text("सभी श्रेणियाँ")
+        self.search_category.append_text(self.t("सभी श्रेणियाँ"))
         for category in CATEGORIES:
             self.search_category.append_text(category)
         self.search_category.set_active(0)
@@ -753,7 +849,7 @@ class DictionaryPanel(Gtk.Box):
         outer.pack_start(action_card, False, False, 0)
 
         # ---------- शब्द विवरण ----------
-        details_card = self.make_card("शब्द विवरण")
+        details_card = self.make_card(self.t("शब्द विवरण"))
         form = Gtk.Grid(column_spacing=12, row_spacing=10)
         form.set_hexpand(True)
         self.lbl_first = Gtk.Label(label="English Word")
@@ -769,7 +865,7 @@ class DictionaryPanel(Gtk.Box):
         self.second_entry = Gtk.Entry()
         self.second_entry.set_hexpand(True)
 
-        self.lbl_category = Gtk.Label(label="श्रेणी / Category")
+        self.lbl_category = Gtk.Label(label=self.t("श्रेणी / Category"))
         self.lbl_category.set_xalign(0)
         self.lbl_category.set_width_chars(14)
         self.category_combo = Gtk.ComboBoxText()
@@ -790,29 +886,29 @@ class DictionaryPanel(Gtk.Box):
         # ---------- मुख्य बटन ----------
         buttons = Gtk.Box(spacing=8)
         self.btn_submit = self.make_button(
-            "💾 जोड़ें / सहेजें", "submit", self.on_submit, "primary"
+            self.t("💾 जोड़ें / सहेजें"), "submit", self.on_submit, "primary"
         )
-        self.btn_delete = self.make_button("🗑 हटाएँ", "delete", self.on_delete, "danger")
+        self.btn_delete = self.make_button(self.t("🗑 हटाएँ"), "delete", self.on_delete, "danger")
         self.btn_undo = self.make_button("↩ Undo", "undo", self.on_undo, "undo")
         self.btn_clear = self.make_button(
-            "✖ साफ़ करें", "clear", lambda *_: self.clear_fields(), "clearbtn"
+            self.t("✖ साफ़ करें"), "clear", lambda *_: self.clear_fields(), "clearbtn"
         )
         for button in (self.btn_submit, self.btn_delete, self.btn_undo, self.btn_clear):
             buttons.pack_start(button, True, True, 0)
         outer.pack_start(buttons, False, False, 0)
 
         # ---------- डेटा & प्रबंधन ----------
-        tools_card = self.make_card("डेटा & प्रबंधन")
+        tools_card = self.make_card(self.t("डेटा & प्रबंधन"))
         tools = Gtk.Box(spacing=8)
         self.btn_bulk = self.make_button(
-            "📋 एक साथ कई शब्द", "bulk", self.on_bulk_add, "tool"
+            self.t("📋 एक साथ कई शब्द"), "bulk", self.on_bulk_add, "tool"
         )
         self.btn_import = self.make_button("📥 Import", "import", self.on_import, "tool-warm")
         self.btn_export = self.make_button("📤 Export", "export", self.on_export, "tool-red")
         self.btn_backup = self.make_button("🗄 Backups", "backup", self.on_backups, "tool-warm")
         # v3.8.59 — पहले से मौजूद शब्दों को श्रेणी में बाँटें
         self.btn_classify = self.make_button(
-            "🏷 श्रेणी बाँटें", "classify", self.on_classify_all, "tool"
+            self.t("🏷 श्रेणी बाँटें"), "classify", self.on_classify_all, "tool"
         )
         for button in (self.btn_bulk, self.btn_import, self.btn_export,
                        self.btn_backup, self.btn_classify):
@@ -847,7 +943,7 @@ class DictionaryPanel(Gtk.Box):
         updating = self.rb_update.get_active()
         self.btn_delete.set_sensitive(updating)
 
-        # खोज वाला हिस्सा सिर्फ़ "शब्द सुधारें / खोजें" मोड में।
+        # खोज वाला हिस्सा सिर्फ़ self.t("शब्द सुधारें / खोजें") मोड में।
         # v3.1.4 — no_show_all हटा दिया; अब show_all()/hide() सीधे काम करते हैं
         # और window खुलने के बाद main() फिर से state लगाता है।
         if updating:
@@ -1189,7 +1285,7 @@ class DictionaryPanel(Gtk.Box):
         problems = validate_entry(first, second, self.current_mode)
         if problems:
             self.show_message(
-                Gtk.MessageType.WARNING, "Entry ठीक नहीं है",
+                Gtk.MessageType.WARNING, self.t("Entry ठीक नहीं है"),
                 "\n".join(f"• {problem}" for problem in problems),
             )
             return
@@ -1201,7 +1297,7 @@ class DictionaryPanel(Gtk.Box):
             if duplicate is not None:
                 existing_value = self.dictionary[duplicate]
                 if not self.confirm(
-                    "Duplicate शब्द",
+                    self.t("Duplicate शब्द"),
                     f"यह शब्द पहले से मौजूद है (case की परवाह नहीं):\n\n"
                     f"{duplicate} = {existing_value}\n\n"
                     f"इसे {first} = {second} से बदल दें?",
@@ -1219,7 +1315,7 @@ class DictionaryPanel(Gtk.Box):
                 )
                 self.show_message(
                     Gtk.MessageType.INFO,
-                    "शब्द सुधार दिया गया",
+                    self.t("शब्द सुधार दिया गया"),
                     f"{duplicate} = {second}\nDictionary: {filename}",
                 )
                 return
@@ -1239,7 +1335,7 @@ class DictionaryPanel(Gtk.Box):
             )
             self.show_message(
                 Gtk.MessageType.INFO,
-                "शब्द जोड़ दिया गया",
+                self.t("शब्द जोड़ दिया गया"),
                 f"{first} = {second}\nDictionary: {filename}",
             )
             return
@@ -1247,8 +1343,8 @@ class DictionaryPanel(Gtk.Box):
         # ---- update selected ----
         if self.original_key is None:
             self.show_message(
-                Gtk.MessageType.WARNING, "कोई record नहीं चुना",
-                "पहले खोज से कोई शब्द चुनें।",
+                Gtk.MessageType.WARNING, self.t("कोई record नहीं चुना"),
+                self.t("पहले खोज से कोई शब्द चुनें।"),
             )
             return
 
@@ -1257,7 +1353,7 @@ class DictionaryPanel(Gtk.Box):
 
         if first != old_key and duplicate is not None:
             self.show_message(
-                Gtk.MessageType.ERROR, "Duplicate शब्द",
+                Gtk.MessageType.ERROR, self.t("Duplicate शब्द"),
                 f"यह शब्द पहले से मौजूद है: {duplicate} = {self.dictionary[duplicate]}",
             )
             return
@@ -1286,21 +1382,21 @@ class DictionaryPanel(Gtk.Box):
         )
         self.show_message(
             Gtk.MessageType.INFO,
-            "शब्द सुधार दिया गया",
+            self.t("शब्द सुधार दिया गया"),
             f"{first} = {second}\nDictionary: {filename}",
         )
 
     def on_delete(self, _widget):
         if self.original_key is None:
             self.show_message(
-                Gtk.MessageType.WARNING, "कोई record नहीं चुना",
-                "पहले खोज से कोई शब्द चुनें।",
+                Gtk.MessageType.WARNING, self.t("कोई record नहीं चुना"),
+                self.t("पहले खोज से कोई शब्द चुनें।"),
             )
             return
 
         key = self.original_key
         if not self.confirm(
-            "शब्द हटाएँ", f"{key} = {self.dictionary.get(key, '')}\n\nइसे हटाना है?"
+            self.t("शब्द हटाएँ"), f"{key} = {self.dictionary.get(key, '')}\n\nइसे हटाना है?"
         ):
             return
 
@@ -1326,7 +1422,7 @@ class DictionaryPanel(Gtk.Box):
         )
         self.show_message(
             Gtk.MessageType.INFO,
-            "शब्द हटा दिया गया",
+            self.t("शब्द हटा दिया गया"),
             f"{key}\nDictionary: {os.path.basename(self.current_dict_file())}",
         )
 
@@ -1335,11 +1431,11 @@ class DictionaryPanel(Gtk.Box):
     # ------------------------------------------------------------
     def on_bulk_add(self, _widget):
         dialog = Gtk.Dialog(
-            title="एक साथ कई शब्द जोड़ें", transient_for=self.get_toplevel(), modal=True
+            title=self.t("एक साथ कई शब्द जोड़ें"), transient_for=self.get_toplevel(), modal=True
         )
         dialog.set_default_size(560, 420)
-        dialog.add_button("रद्द करें", Gtk.ResponseType.CANCEL)
-        dialog.add_button("जोड़ें", Gtk.ResponseType.OK)
+        dialog.add_button(self.t("रद्द करें"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(self.t("जोड़ें"), Gtk.ResponseType.OK)
 
         box = dialog.get_content_area()
         hint = Gtk.Label()
@@ -1354,7 +1450,7 @@ class DictionaryPanel(Gtk.Box):
 
         # v3.8.59 — एक साथ जोड़ते समय भी श्रेणी चुनें
         cat_row = Gtk.Box(spacing=8)
-        cat_label = Gtk.Label(label="श्रेणी (Category):")
+        cat_label = Gtk.Label(label=self.t("श्रेणी (Category):"))
         cat_row.pack_start(cat_label, False, False, 0)
 
         bulk_category = Gtk.ComboBoxText()
@@ -1388,8 +1484,8 @@ class DictionaryPanel(Gtk.Box):
         pairs, errors = parse_bulk_text(text, self.current_mode)
         if not pairs:
             self.show_message(
-                Gtk.MessageType.WARNING, "कुछ जोड़ने को नहीं मिला",
-                "\n".join(errors[:15]) or "कोई valid पंक्ति नहीं मिली।",
+                Gtk.MessageType.WARNING, self.t("कुछ जोड़ने को नहीं मिला"),
+                "\n".join(errors[:15]) or self.t("कोई valid पंक्ति नहीं मिली।"),
             )
             return
 
@@ -1583,13 +1679,13 @@ class DictionaryPanel(Gtk.Box):
 
         if not pending:
             self.show_message(
-                Gtk.MessageType.INFO, "श्रेणी बाँटना",
+                Gtk.MessageType.INFO, self.t("श्रेणी बाँटना"),
                 "इस dictionary के सभी शब्दों की श्रेणी पहले से तय है।",
             )
             return
 
         if not self.confirm(
-            "श्रेणी बाँटें",
+            self.t("श्रेणी बाँटें"),
             f"इस dictionary के {len(pending)} शब्दों को श्रेणी में बाँटा जाएगा।\n\n"
             "जिन शब्दों की श्रेणी पहले से तय है, वे नहीं बदलेंगे।",
         ):
@@ -1605,14 +1701,14 @@ class DictionaryPanel(Gtk.Box):
             save_categories(self.dict_dir, self.categories)
         except OSError as exc:
             self.show_message(
-                Gtk.MessageType.ERROR, "श्रेणी सहेजी नहीं जा सकी", str(exc)
+                Gtk.MessageType.ERROR, self.t("श्रेणी सहेजी नहीं जा सकी"), str(exc)
             )
             return
 
         lines = [f"• {name}: {count}" for name, count in sorted(counts.items(), key=lambda x: -x[1])]
         self.show_message(
             Gtk.MessageType.INFO,
-            "श्रेणी बाँट दी गई",
+            self.t("श्रेणी बाँट दी गई"),
             f"{len(pending)} शब्दों की श्रेणी तय हुई:\n\n" + "\n".join(lines),
         )
         self.update_suggestions()
@@ -1620,14 +1716,14 @@ class DictionaryPanel(Gtk.Box):
     def ask_duplicate_action(self, key, old_value, new_value):
         """मौजूदा शब्द के लिए विकल्प: स्किप / ओवरराइट / सभी स्किप / सभी ओवरराइट।"""
         dialog = Gtk.Dialog(
-            title="शब्द पहले से मौजूद है", transient_for=self.get_toplevel(), modal=True
+            title=self.t("शब्द पहले से मौजूद है"), transient_for=self.get_toplevel(), modal=True
         )
         dialog.set_default_size(560, 260)
 
-        dialog.add_button("⏭ स्किप करें", Gtk.ResponseType.NO)
-        dialog.add_button("🔁 ओवरराइट करें", Gtk.ResponseType.YES)
-        dialog.add_button("सभी स्किप", 100)
-        dialog.add_button("सभी ओवरराइट", 101)
+        dialog.add_button(self.t("⏭ स्किप करें"), Gtk.ResponseType.NO)
+        dialog.add_button(self.t("🔁 ओवरराइट करें"), Gtk.ResponseType.YES)
+        dialog.add_button(self.t("सभी स्किप"), 100)
+        dialog.add_button(self.t("सभी ओवरराइट"), 101)
 
         box = dialog.get_content_area()
         label = Gtk.Label()
@@ -1655,11 +1751,11 @@ class DictionaryPanel(Gtk.Box):
 
     def on_import(self, _widget):
         chooser = Gtk.FileChooserDialog(
-            title="Dictionary Import करें", transient_for=self.get_toplevel(),
+            title=self.t("Dictionary Import करें"), transient_for=self.get_toplevel(),
             action=Gtk.FileChooserAction.OPEN,
         )
         chooser.add_buttons(
-            "रद्द करें", Gtk.ResponseType.CANCEL,
+            self.t("रद्द करें"), Gtk.ResponseType.CANCEL,
             "Import", Gtk.ResponseType.OK,
         )
         filter_text = Gtk.FileFilter()
@@ -1692,15 +1788,15 @@ class DictionaryPanel(Gtk.Box):
         )
         if errors:
             message += f"\n\nछोड़ी गई पंक्तियाँ: {len(errors)}"
-        self.show_message(Gtk.MessageType.INFO, "Import पूरा", message)
+        self.show_message(Gtk.MessageType.INFO, self.t("Import पूरा"), message)
 
     def on_export(self, _widget):
         chooser = Gtk.FileChooserDialog(
-            title="Dictionary Export करें", transient_for=self.get_toplevel(),
+            title=self.t("Dictionary Export करें"), transient_for=self.get_toplevel(),
             action=Gtk.FileChooserAction.SAVE,
         )
         chooser.add_buttons(
-            "रद्द करें", Gtk.ResponseType.CANCEL,
+            self.t("रद्द करें"), Gtk.ResponseType.CANCEL,
             "Export", Gtk.ResponseType.OK,
         )
         chooser.set_current_name("dm-office-dictionary-export.zip")
@@ -1724,21 +1820,21 @@ class DictionaryPanel(Gtk.Box):
             )
             return
 
-        self.show_message(Gtk.MessageType.INFO, "Export पूरा", f"सहेजा गया:\n{path}")
+        self.show_message(Gtk.MessageType.INFO, self.t("Export पूरा"), f"सहेजा गया:\n{path}")
 
     def on_backups(self, _widget):
         dialog = Gtk.Dialog(
-            title="Backups — देखें / Restore करें", transient_for=self.get_toplevel(), modal=True
+            title=self.t("Backups — देखें / Restore करें"), transient_for=self.get_toplevel(), modal=True
         )
         dialog.set_default_size(620, 420)
-        dialog.add_button("बंद करें", Gtk.ResponseType.CLOSE)
-        dialog.add_button("चुना Backup Restore करें", Gtk.ResponseType.OK)
-        dialog.add_button("अभी Backup बनाएँ", Gtk.ResponseType.APPLY)
+        dialog.add_button(self.t("बंद करें"), Gtk.ResponseType.CLOSE)
+        dialog.add_button(self.t("चुना Backup Restore करें"), Gtk.ResponseType.OK)
+        dialog.add_button(self.t("अभी Backup बनाएँ"), Gtk.ResponseType.APPLY)
 
         box = dialog.get_content_area()
         store = Gtk.ListStore(str, str)
         view = Gtk.TreeView(model=store)
-        for index, title_text in ((0, "Backup"), (1, "आकार")):
+        for index, title_text in ((0, "Backup"), (1, self.t("आकार"))):
             renderer = Gtk.CellRendererText()
             column = Gtk.TreeViewColumn(title_text, renderer, text=index)
             view.append_column(column)
@@ -1775,8 +1871,8 @@ class DictionaryPanel(Gtk.Box):
                 model, active = selection.get_selected()
                 if active is None:
                     self.show_message(
-                        Gtk.MessageType.WARNING, "कोई Backup नहीं चुना",
-                        "पहले सूची से कोई backup चुनें।",
+                        Gtk.MessageType.WARNING, self.t("कोई Backup नहीं चुना"),
+                        self.t("पहले सूची से कोई backup चुनें।"),
                     )
                     continue
 
@@ -1787,7 +1883,7 @@ class DictionaryPanel(Gtk.Box):
 
                 backup = backups[row]
                 if not self.confirm(
-                    "Restore करें?",
+                    self.t("Restore करें?"),
                     f"{backup['name']}\n\nइससे चालू dictionaries उस backup से बदल जाएँगी।",
                 ):
                     continue
@@ -1806,8 +1902,8 @@ class DictionaryPanel(Gtk.Box):
                 self.load_dictionary()
                 self.clear_fields()
                 self.show_message(
-                    Gtk.MessageType.INFO, "Restore पूरा",
-                    "Dictionaries वापस लौटा दी गईं।",
+                    Gtk.MessageType.INFO, self.t("Restore पूरा"),
+                    self.t("Dictionaries वापस लौटा दी गईं।"),
                 )
                 break
 
