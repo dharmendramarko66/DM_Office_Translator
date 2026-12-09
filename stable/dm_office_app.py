@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.84"
+    APP_VERSION = "3.8.85"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -630,7 +630,7 @@ class Dashboard(Gtk.Window):
         win_row.pack_end(self.win_button("—", self.on_minimise), False, False, 0)
         right_col.pack_start(win_row, False, False, 0)
 
-        circles = Gtk.Box(spacing=6)
+        circles = Gtk.Box(spacing=2)
         circles.set_halign(Gtk.Align.END)
         # v3.8.82 — तीनों बटन बराबर चौड़ाई के, इसलिए नामों के बीच की दूरी भी बराबर
         circles.set_homogeneous(True)
@@ -720,7 +720,7 @@ class Dashboard(Gtk.Window):
         button.set_tooltip_text(label_text)
         button.connect("clicked", callback)
 
-        box.set_size_request(76, -1)
+        box.set_size_request(68, -1)
         box.set_halign(Gtk.Align.CENTER)
 
         caption = Gtk.Label(label=label_text)
