@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.95"
+    APP_VERSION = "3.8.96"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -383,6 +383,7 @@ entry:focus { border: 1px solid #4f8fd7; }
 .placeholder-text { color: #9aa7b8; font-size: 15px; }
 .section { font-size: 16px; font-weight: bold; color: #14324f; }
 .hint { font-size: 14px; color: #4a5b70; }
+.total-strong { font-size: 14px; font-weight: bold; color: #172b4d; }
 .footer {
     background-image: linear-gradient(90deg, #082f75, #104b9e);
     border: 1px solid #1a559e;
@@ -1072,22 +1073,28 @@ class Dashboard(Gtk.Window):
         self.side_status = self.side_total  # पुराना नाम भी काम करता रहे
 
         rows = (
-            (self.t("dict_e2h"), self.side_e2h),
-            (self.t("dict_h2e"), self.side_h2e),
-            (self.t("entries"), self.side_total),
+            (self.t("dict_e2h"), self.side_e2h, False),
+            (self.t("dict_h2e"), self.side_h2e, False),
+            (self.t("entries"), self.side_total, True),   # v3.8.96 — कुल पंक्ति मोटी
         )
 
-        for row_index, (text, value_label) in enumerate(rows):
-            name_label = Gtk.Label(label=text)
+        for row_index, (text, value_label, bold) in enumerate(rows):
+            name_label = Gtk.Label()
             name_label.set_xalign(0)
             name_label.set_line_wrap(True)
             name_label.set_hexpand(True)
             name_label.get_style_context().add_class("hint")
+            if bold:
+                name_label.set_markup(f"<b>{text}</b>")
+            else:
+                name_label.set_text(text)
             counts.attach(name_label, 0, row_index, 1, 1)
 
             value_label.set_xalign(1)
             value_label.set_use_markup(True)
             value_label.get_style_context().add_class("hint")
+            if bold:
+                value_label.get_style_context().add_class("total-strong")
             counts.attach(value_label, 1, row_index, 1, 1)
 
         body.pack_start(counts, False, False, 0)
