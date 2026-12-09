@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.87"
+    APP_VERSION = "3.8.88"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -931,6 +931,18 @@ class DictionaryPanel(Gtk.Box):
     def _run_search(self):
         self._search_source = None
         self.update_suggestions()
+
+        # v3.8.88 — model बदलने के बाद popup अपने आप नहीं खुलता,
+        # इसलिए साफ़-साफ़ दिखाएँ
+        try:
+            if (
+                self.search_entry.get_text().strip()
+                and self.search_entry.is_focus()
+                and len(self.suggestion_store) > 0
+            ):
+                self.completion.complete()
+        except Exception:
+            pass
         return False
 
     def completion_signature(self):
@@ -1096,10 +1108,17 @@ class DictionaryPanel(Gtk.Box):
             lower_keys = [(k, k.casefold()) for k in getattr(self, "all_keys", [])]
             self._lower_keys = lower_keys
 
-        matches = [
-            key for key, lowered in lower_keys
-            if query in lowered and in_category(key)
-        ]
+        # v3.8.88 — पहले वे शब्द जो लिखे हुए अक्षरों से शुरू होते हैं
+        starts = []
+        contains = []
+        for key, lowered in lower_keys:
+            if query in lowered and in_category(key):
+                if lowered.startswith(query):
+                    starts.append(key)
+                else:
+                    contains.append(key)
+
+        matches = starts + contains
 
         if not matches:
             self.match_label.set_markup(

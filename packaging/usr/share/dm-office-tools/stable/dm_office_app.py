@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.87"
+    APP_VERSION = "3.8.88"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -76,12 +76,12 @@ STRINGS = {
     "dir_e2h": {"hi": "English → Hindi", "en": "English → Hindi"},
     "dir_h2e": {"hi": "Hindi → English", "en": "Hindi → English"},
     "offline_only": {"hi": "ऑफलाइन-ओनली", "en": "Offline-only"},
-    "mode_online": {"hi": "ऑनलाइन मोड", "en": "Online mode"},
-    "auto_detect": {"hi": "स्वतः भाषा पहचान", "en": "Auto-detect"},
+    "mode_online": {"hi": "ऑनलाइन मोड", "en": "Online Mode"},
+    "auto_detect": {"hi": "स्वतः भाषा पहचान", "en": "Auto-Detect"},
     "mode_dict_online": {"hi": "डिस्कनरी + ऑनलाइन", "en": "Dictionary + Online"},
     "mode_dict_offline": {"hi": "डिस्कनरी + ऑफलाइन", "en": "Dictionary + Offline"},
     "chip_ready": {"hi": "✔ Offline Dictionary Ready", "en": "✔ Offline Dictionary Ready"},
-    "chip_online": {"hi": "🌐 Online mode", "en": "🌐 Online mode"},
+    "chip_online": {"hi": "🌐 Online Mode", "en": "🌐 Online Mode"},
     "input_title": {"hi": "Input Text / लिखें", "en": "Input Text"},
     "output_title": {"hi": "Translation / अनुवाद परिणाम", "en": "Translation / Result"},
     "translate": {"hi": "🔄 अनुवाद करें", "en": "🔄 Translate"},
@@ -92,10 +92,10 @@ STRINGS = {
     "print": {"hi": "🖨 प्रिंट करें", "en": "🖨 Print"},
     "save": {"hi": "⤓ सहेजें", "en": "⤓ Save"},
     "dict_title": {"hi": "Dictionary Manager", "en": "Dictionary Manager"},
-    "btn_new": {"hi": "➕ नया शब्द जोड़ें", "en": "➕ Add new word"},
-    "btn_edit": {"hi": "✏️ शब्द सुधारें / खोजें और हटाएँ", "en": "✏️ Edit / search / delete"},
-    "btn_search": {"hi": "🔍 शब्द खोजें…", "en": "🔍 Search word…"},
-    "entries": {"hi": "कुल entries: ", "en": "Total entries: "},
+    "btn_new": {"hi": "➕ नया शब्द जोड़ें", "en": "➕ Add New Word"},
+    "btn_edit": {"hi": "✏️ शब्द सुधारें / खोजें और हटाएँ", "en": "✏️ Edit / Search / Delete"},
+    "btn_search": {"hi": "🔍 शब्द खोजें…", "en": "🔍 Search Word…"},
+    "entries": {"hi": "कुल entries: ", "en": "Total Entries: "},
     "tips_title": {"hi": "💡 त्वरित सुझाव", "en": "💡 Quick Tips"},
     "tip1": {"hi": "तेज़ अनुवाद के लिए शब्दकोश का उपयोग करें।",
              "en": "Use the dictionary for fast translation."},
@@ -103,10 +103,10 @@ STRINGS = {
              "en": "Check the hybrid dictionary for local and official words."},
     "tip3": {"hi": "गलती होने पर शब्द सुधारें और पुनः अनुवाद करें।",
              "en": "If something is wrong, correct the word and translate again."},
-    "options_title": {"hi": "🚀 अतिरिक्त विकल्प", "en": "🚀 Extra options"},
-    "opt_cap": {"hi": "स्वतः कैपिटलाइजेशन", "en": "Auto capitalisation"},
-    "opt_space": {"hi": "अतिरिक्त स्पेस हटाएँ", "en": "Remove extra spaces"},
-    "usage_title": {"hi": "ℹ उचित उपयोग", "en": "ℹ Proper use"},
+    "options_title": {"hi": "🚀 अतिरिक्त विकल्प", "en": "🚀 Extra Options"},
+    "opt_cap": {"hi": "स्वतः कैपिटलाइजेशन", "en": "Auto Capitalisation"},
+    "opt_space": {"hi": "अतिरिक्त स्पेस हटाएँ", "en": "Remove Extra Spaces"},
+    "usage_title": {"hi": "ℹ उचित उपयोग", "en": "ℹ Proper Use"},
     "usage_text": {
         "hi": "यह टूल विशेष रूप से निजी/शासकीय कार्यालयों में डेटा एंट्री के कार्य को "
               "सरल, सटीक और तेज़ बनाने के उद्देश्य से विकसित किया गया है।",
@@ -129,15 +129,15 @@ STRINGS = {
     },
     "about": {"hi": "ℹ जानकारी", "en": "ℹ About"},
     "help": {"hi": "❓ सहायता", "en": "❓ Help"},
-    "feat1": {"hi": "हाइब्रिड डिक्शनरी", "en": "Hybrid dictionary"},
+    "feat1": {"hi": "हाइब्रिड डिक्शनरी", "en": "Hybrid Dictionary"},
     "feat1s": {"hi": "(≈ 5000 शब्द)", "en": "(≈ 5000 words)"},
     "feat2": {"hi": "जिला / तहसील / थाना", "en": "District / Tehsil / Thana"},
     "feat2s": {"hi": "विशेष शब्दावली", "en": "Special vocabulary"},
-    "feat3": {"hi": "कार्यालयीन शब्दावली", "en": "Office vocabulary"},
+    "feat3": {"hi": "कार्यालयीन शब्दावली", "en": "Office Vocabulary"},
     "feat3s": {"hi": "(Court, Revenue etc.)", "en": "(Court, Revenue etc.)"},
-    "feat4": {"hi": "नाम, पद एवं पदनाम", "en": "Names and designations"},
+    "feat4": {"hi": "नाम, पद एवं पदनाम", "en": "Names and Designations"},
     "feat4s": {"hi": "(Officer / Rank)", "en": "(Officer / Rank)"},
-    "feat5": {"hi": "स्थानीय शब्द", "en": "Local words"},
+    "feat5": {"hi": "स्थानीय शब्द", "en": "Local Words"},
     "feat5s": {"hi": "(स्थानीय शब्द)", "en": "(local words)"},
 }
 

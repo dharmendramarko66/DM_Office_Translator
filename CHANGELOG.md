@@ -3,6 +3,20 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.88] — 2026-12-09
+
+### Fixed
+- **खोज में सुझाव कभी-कभी नहीं आते थे:** सूची (model) बदलने के बाद popup अपने आप नहीं खुलता;
+  अब सूची भरने के बाद `completion.complete()` से popup साफ़-साफ़ दिखाया जाता है।
+- **सुझाव अब शुरुआत से मिलते हैं:** पहले वे शब्द जो लिखे अक्षरों से **शुरू** होते हैं,
+  फिर वे जिनमें वे अक्षर बीच में आते हैं।
+
+### Changed
+- **अंग्रेज़ी लेबल बड़े अक्षरों में:** Online Mode, Add New Word, Edit / Search / Delete,
+  Search Word…, Total Entries, Extra Options, Auto-Detect, Auto Capitalisation,
+  Remove Extra Spaces, Proper Use, Hybrid Dictionary, Office Vocabulary,
+  Names and Designations, Local Words।
+
 ## [3.8.87] — 2026-12-09
 
 ### Fixed
