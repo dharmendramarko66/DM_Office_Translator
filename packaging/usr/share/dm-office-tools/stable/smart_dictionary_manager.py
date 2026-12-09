@@ -24,7 +24,7 @@ from datetime import datetime
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.8.85"
+    APP_VERSION = "3.8.86"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -465,12 +465,21 @@ class DictionaryPanel(Gtk.Box):
 
         self.apply_css()
         self.create_ui()
-        self.load_dictionary()
-        self.auto_daily_backup()
+        # v3.8.86 — खिड़की तुरंत दिखे; dictionary पीछे लोड हो
+        GLib.idle_add(self._deferred_start)
 
     # ------------------------------------------------------------
     # Paths / migration / backup
     # ------------------------------------------------------------
+    def _deferred_start(self):
+        """खिड़की दिखने के बाद भारी काम (dictionary + backup)।"""
+        try:
+            self.load_dictionary()
+            self.auto_daily_backup()
+        except Exception:
+            pass
+        return False
+
     def current_dict_file(self):
         if self.current_mode == "H2E":
             return self.h2e_dict_file
@@ -571,6 +580,9 @@ class DictionaryPanel(Gtk.Box):
     def save_dictionary(self):
         try:
             write_pairs(self.current_dict_file(), self.dictionary)
+            # v3.8.86 — फ़ाइल अब हमारे ही हाथ से लिखी है, इसलिए सुझाव-सूची
+            # दोबारा पढ़कर बनाने की ज़रूरत नहीं
+            self._completion_signature = self.completion_signature()
             self.update_total_label()
             return True
         except Exception as exc:
@@ -907,7 +919,19 @@ class DictionaryPanel(Gtk.Box):
     # Search
     # ------------------------------------------------------------
     def on_search_changed(self, _widget):
+        """v3.8.86 — हर अक्षर पर नहीं; 120ms रुकने पर एक बार।"""
+        source = getattr(self, "_search_source", None)
+        if source:
+            try:
+                GLib.source_remove(source)
+            except Exception:
+                pass
+        self._search_source = GLib.timeout_add(120, self._run_search)
+
+    def _run_search(self):
+        self._search_source = None
         self.update_suggestions()
+        return False
 
     def completion_signature(self):
         """दोनों dictionary फ़ाइलों की mtime+size — बदलाव जाँचने के लिए।"""
@@ -963,6 +987,8 @@ class DictionaryPanel(Gtk.Box):
 
         self.key_mode = key_mode
         self.all_keys = sorted(key_mode)
+        # v3.8.86 — हर अक्षर पर casefold() न करना पड़े
+        self._lower_keys = [(k, k.casefold()) for k in self.all_keys]
         self._completion_signature = signature
         self.suggestion_store.clear()
 
@@ -1065,9 +1091,14 @@ class DictionaryPanel(Gtk.Box):
             )
             return
 
+        lower_keys = getattr(self, "_lower_keys", None)
+        if lower_keys is None:
+            lower_keys = [(k, k.casefold()) for k in getattr(self, "all_keys", [])]
+            self._lower_keys = lower_keys
+
         matches = [
-            key for key in getattr(self, "all_keys", [])
-            if query in key.casefold() and in_category(key)
+            key for key, lowered in lower_keys
+            if query in lowered and in_category(key)
         ]
 
         if not matches:
