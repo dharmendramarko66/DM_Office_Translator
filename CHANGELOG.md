@@ -3,6 +3,14 @@
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।
 All notable changes are documented in this file.
 
+## [3.8.91] — 2026-12-09
+
+### Changed
+- **"Search Word…" बटन हटाया:** वह भी वही Manager खिड़की खोलता था; उस मोड में खोज-बॉक्स पहले से है।
+  अब Dictionary Manager में दो ही बटन — Add New Word और Edit / Search / Delete।
+- **तस्वीरें छोटी (साइज़ आधा):** लोगो 512 → **192 px** (423 → 81 KB), about 100 → **26 KB**,
+  language 102 → **27 KB**। गुणवत्ता वही दिखती है, पर deb लगभग आधा हो गया।
+
 ## [3.8.90] — 2026-12-09
 
 ### Changed

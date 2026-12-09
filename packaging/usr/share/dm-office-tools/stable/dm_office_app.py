@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.8.90"
+    APP_VERSION = "3.8.91"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -94,7 +94,6 @@ STRINGS = {
     "dict_title": {"hi": "Dictionary Manager", "en": "Dictionary Manager"},
     "btn_new": {"hi": "➕ नया शब्द जोड़ें", "en": "➕ Add New Word"},
     "btn_edit": {"hi": "✏️ शब्द सुधारें / खोजें और हटाएँ", "en": "✏️ Edit / Search / Delete"},
-    "btn_search": {"hi": "🔍 शब्द खोजें…", "en": "🔍 Search Word…"},
     "entries": {"hi": "कुल entries: ", "en": "Total Entries: "},
     "tips_title": {"hi": "💡 त्वरित सुझाव", "en": "💡 Quick Tips"},
     "tip1": {"hi": "तेज़ अनुवाद के लिए शब्दकोश का उपयोग करें।",
@@ -1050,10 +1049,6 @@ class Dashboard(Gtk.Window):
             self.button(self.t("btn_edit"), self.on_open_manager_update, "soft"),
             False, False, 0,
         )
-        body.pack_start(
-            self.button(self.t("btn_search"), self.on_open_manager_search, "soft"),
-            False, False, 0,
-        )
 
         self.side_status = Gtk.Label()
         self.side_status.set_xalign(0)
@@ -1124,9 +1119,6 @@ class Dashboard(Gtk.Window):
 
     def on_open_manager_update(self, *_args):
         self.open_manager("update")
-
-    def on_open_manager_search(self, *_args):
-        self.open_manager("search")
 
     def bottom_header(self, text):
         """नीचे के तीन बक्सों के ऊपर गहरी नीली पट्टी।"""
