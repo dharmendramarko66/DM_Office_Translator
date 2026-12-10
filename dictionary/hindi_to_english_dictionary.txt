@@ -468,7 +468,7 @@
 व्यवसाय=Business
 बिजनेस टॉवर=Business Tower
 व्यवसायी=Businessman
-लेकिन=Lekin
+लेकिन=But
 द्वारा=Through
 बायपास=By Pass
 ब्यौहारबाग=Byoharbagh
@@ -5675,3 +5675,4 @@ Jabalpur=जबलपुर
 कुंआ=Kuan
 नं=No.
 जयप्रकाश=Jayprakash
+गाँव=Gaon
