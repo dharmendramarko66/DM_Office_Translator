@@ -148,7 +148,7 @@
 सहायक अभियंता=Assistant Engineer
 सहायक प्रबंधक=Assistant Manager
 एसोसिएट्स=Associates
-पर=At
+पर=Par
 अटरिया=Ataria
 अटरिया रैयत=Ataria Ryt
 अतरवानी=Atarwani
@@ -468,7 +468,7 @@
 व्यवसाय=Business
 बिजनेस टॉवर=Business Tower
 व्यवसायी=Businessman
-लेकिन=But
+लेकिन=Lekin
 द्वारा=Through
 बायपास=By Pass
 ब्यौहारबाग=Byoharbagh
@@ -768,7 +768,7 @@
 के उद्देश्य से=For the Purpose of
 वन=Forest
 चतुर्थ मंजिल=Fourth Floor
-से=From
+से=Se
 सामने=Samne
 पेट्रोल पंप=Fuel Station
 फुलझर=Fuljhar
@@ -909,7 +909,7 @@
 आई.टी.आई.=I.T.I.
 इछावर=Ichhawar
 इमझिरा=Imjhira
-में=In
+में=Me
 के पक्ष में=In Favour of
 संबंध में=In Re
 के संबंध में=In Respect of
@@ -1818,7 +1818,7 @@
 स्वर्गीय की पत्नी=Widow of
 स्वर्गीय के पति=Widower of
 विंग=Wing
-साथ=With
+साथ=Sath
 बिना=Without
 साक्षी=Witness
 वो=Wo
