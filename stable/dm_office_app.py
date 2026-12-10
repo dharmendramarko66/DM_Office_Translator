@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.9.1"
+    APP_VERSION = "3.9.2"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -333,6 +333,8 @@ button.grad-green {
 
 textview {
     background-color: #ffffff;
+    /* v3.9.2 - fixed dark text colour, so dark GTK themes cannot make it white-on-white */
+    color: #172b4d;
     border: 1px solid #d6dfeb;
     border-radius: 10px;
     padding: 8px;
@@ -939,7 +941,10 @@ class Dashboard(Gtk.Window):
         # v3.8.77 — Tab दबाने पर पैराग्राफ न बने; कर्सर बटनों पर जाए
         self.input_view.set_accepts_tab(False)
         self.input_view.connect("key-press-event", self.on_input_tab)
-        self.input_view.get_buffer().connect("changed", self.on_input_changed)
+        input_buffer = self.input_view.get_buffer()
+        self.input_base_tag = input_buffer.create_tag("base", foreground="#172b4d")
+        self.input_base_tag.set_priority(input_buffer.get_tag_table().get_size() - 1)
+        input_buffer.connect("changed", self.on_input_changed)
         self.input_view.connect("focus-in-event", self.refresh_placeholder)
         self.input_view.connect("focus-out-event", self.refresh_placeholder)
         scroller.add(self.input_view)
@@ -1550,6 +1555,17 @@ class Dashboard(Gtk.Window):
 
     def on_input_changed(self, _buffer):
         self.update_input_counter()
+
+        # v3.9.2 — पाठ का रंग हर हाल में गहरा रहे
+        try:
+            buffer = self.input_view.get_buffer()
+            buffer.apply_tag(
+                self.input_base_tag,
+                buffer.get_start_iter(),
+                buffer.get_end_iter(),
+            )
+        except Exception:
+            pass
 
         # v3.8.63 — भाषा अपने आप पहचानकर दिशा बदलें
         self.apply_detected_direction(self.get_input_text())
