@@ -165,7 +165,7 @@ if [ "$MIRROR" -eq 1 ]; then
         exit 1
     fi
 
-    python3 "$MIRROR_SCRIPT" --source "$PROJECT_DICT" --target "$USER_DICT"
+    python3 "$MIRROR_SCRIPT" --source "$PROJECT_DICT" --target "$USER_DICT" --overwrite
 
     echo
     echo "✅ User dictionary अब project की values के साथ मिल गई (आपकी अपनी entries सुरक्षित)।"

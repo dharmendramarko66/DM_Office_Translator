@@ -86,8 +86,12 @@ def auto_capitalise(text):
     return "\n".join(out)
 
 
-def apply_options(text, capitalise=None, spaces=None):
-    """दोनों विकल्प लागू करें (marker से, या दिए गए मान से)।"""
+def apply_options(text, capitalise=None, spaces=None, lower_when_off=True):
+    """दोनों विकल्प लागू करें (marker से, या दिए गए मान से)।
+
+    v3.9.6 — कैपिटलाइजेशन बंद हो तो शब्द जान-बूझकर छोटे अक्षरों में लाए जाते हैं,
+    वरना dictionary में सहेजे बड़े अक्षर (में=In, था=Tha) वैसे ही दिखते रहते थे।
+    """
     if not text:
         return text
 
@@ -98,6 +102,10 @@ def apply_options(text, capitalise=None, spaces=None):
 
     if spaces:
         text = clean_spaces(text)
+
     if capitalise:
         text = auto_capitalise(text)
+    elif lower_when_off:
+        text = text.lower()
+
     return text

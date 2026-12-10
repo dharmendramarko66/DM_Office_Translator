@@ -3,7 +3,7 @@
 **Smart Office Hybrid Translator (SOHT) & Smart Dictionary Manager**\
 **स्मार्ट ऑफिस हाइब्रिड ट्रांसलेटर एवं स्मार्ट डिक्शनरी मैनेजर**
 
-[![Version](https://img.shields.io/badge/version-3.9.2-blue)](#version-history)
+[![Version](https://img.shields.io/badge/version-3.11.1-blue)](#version-history)
 [![Status](https://img.shields.io/badge/status-stable-success)](#)
 [![Platform](https://img.shields.io/badge/platform-Ubuntu%2024.04%2B-orange)](#system-requirements)
 
@@ -12,7 +12,7 @@
 
 | जानकारी | विवरण |
 |---|---|
-| **वर्तमान संस्करण** | 3.9.2 Stable |
+| **वर्तमान संस्करण** | 3.11.1 Stable |
 | **स्थिति** | Stable Release |
 | **प्लेटफ़ॉर्म** | Ubuntu Linux 24.04 LTS एवं बाद के संस्करण |
 | **डेवलपर** | Dharmendra Marko |
@@ -133,7 +133,7 @@ dm-office-tools-shortcuts test
 
 ### तरीका 1: Double-click से (अनुशंसित)
 
-1.  GitHub Releases से `dm-office-tools_3.9.2_amd64.deb` डाउनलोड करें।
+1.  GitHub Releases से `dm-office-tools_3.11.1_amd64.deb` डाउनलोड करें।
 2.  Downloads फ़ोल्डर खोलें।
 3.  `.deb` फ़ाइल पर Double-click करें।
 4.  Ubuntu Software / App Center खुलने पर **Install** पर क्लिक करें।
@@ -148,7 +148,7 @@ dm-office-tools-shortcuts test
 
 ``` bash
 cd ~/Downloads
-sudo apt install ./dm-office-tools_3.9.2_amd64.deb
+sudo apt install ./dm-office-tools_3.11.1_amd64.deb
 ```
 
 ### इंस्टॉलेशन की पुष्टि
@@ -162,7 +162,7 @@ dpkg -s dm-office-tools | grep -E "Package:|Version:|Status:"
 ``` text
 Package: dm-office-tools
 Status: install ok installed
-Version: 3.9.2
+Version: 3.11.1
 ```
 
 संस्करण जाँचने के लिए:
@@ -524,7 +524,26 @@ Installed translators इस path का उपयोग करते हैं:
 
 | Version | स्थिति | मुख्य बदलाव |
 |---|---|---|
-| **3.9.2** | Current Stable | इनपुट का पाठ किसी भी थीम में दिखे (गहरा रंग तय) |
+| **3.11.1** | Current Stable | ऑनलाइन परिणाम से फालतू डैश/बुलेट हटते हैं |
+| **3.11.0** | Previous Release | duplicate की एक सूची |
+| **3.10.9** | Previous Release | वही अर्थ चुपचाप छूटे |
+| **3.10.8** | Previous Release | duplicate पर एक सवाल |
+| **3.10.7** | Previous Release | सीधे डायलॉग |
+| **3.10.6** | Previous Release | मुख्य ऐप में बटन |
+| **3.10.5** | Previous Release | फालतू सूचना हटाई |
+| **3.10.4** | Previous Release | भाषा पहले, सारांश बाद |
+| **3.10.3** | Previous Release | bulk add सुधार |
+| **3.10.2** | Previous Release | डायलॉग साफ़ |
+| **3.10.1** | Previous Release | हटाया शब्द दबता है |
+| **3.10.0** | Previous Release | blocked words |
+| **3.9.9** | Previous Release | blocked words |
+| **3.9.8** | Previous Release | dictionary सुरक्षित |
+| **3.9.7** | Previous Release | हटाया शब्द सुझाव से हटे |
+| **3.9.6** | Previous Release | कैपिटलाइजेशन सुधार |
+| **3.9.5** | Previous Release | डार्क थीम सुधार |
+| **3.9.4** | Previous Release | लाइट योजना |
+| **3.9.3** | Previous Release | परिणाम का base रंग |
+| **3.9.2** | Previous Release | इनपुट का रंग |
 | **3.9.1** | Previous Release | H2E के पाँच नियम |
 | **3.9.0** | Previous Release | आँकड़े ताज़ा |
 | **3.8.99** | Previous Release | Bulk add सुधार |
@@ -669,8 +688,8 @@ terms के अंतर्गत उपलब्ध है।
 | **Developer** | Dharmendra Marko |
 | **Project** | DM Office Translator |
 | **Components** | Smart Office Hybrid Translator (SOHT) एवं Smart Dictionary Manager |
-| **Current Version** | 3.9.2 Stable |
-| **Package** | `dm-office-tools_3.9.2_amd64.deb` |
+| **Current Version** | 3.11.1 Stable |
+| **Package** | `dm-office-tools_3.11.1_amd64.deb` |
 | **Architecture** | amd64 |
 | **Repository** | `DM_Office_Translator` |
 

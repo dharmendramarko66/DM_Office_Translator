@@ -22,9 +22,14 @@ import zipfile
 from datetime import datetime
 
 try:
+    import dict_block
+except ImportError:  # pragma: no cover
+    dict_block = None
+
+try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.9.2"
+    APP_VERSION = "3.11.1"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
@@ -475,6 +480,15 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
+# v3.9.5 — Manager भी लाइट रंग-योजना में चले, वरना डार्क थीम में पाठ सफ़ेद-पर-सफ़ेद हो जाता है
+try:
+    _gtk_settings = Gtk.Settings.get_default()
+    if _gtk_settings is not None:
+        _gtk_settings.set_property("gtk-application-prefer-dark-theme", False)
+        _gtk_settings.set_property("gtk-theme-name", "Adwaita")
+except Exception:
+    pass
+
 
 
 # ---------------------------------------------------------
@@ -606,6 +620,16 @@ class DictionaryPanel(Gtk.Box):
             pass
         return False
 
+    def dialog_parent(self):
+        """v3.10.7 — खिड़की दिख रही हो तो ही parent बनाएँ (छिपी खिड़की पर डायलॉग न छिपे)।"""
+        try:
+            parent = self.get_toplevel()
+            if parent is not None and parent.get_visible():
+                return parent
+        except Exception:
+            pass
+        return None
+
     def t(self, text):
         """ऐप की भाषा के अनुसार पाठ (हिन्दी ही कुंजी है)।"""
         if getattr(self, "lang", "hi") == "hi":
@@ -699,6 +723,16 @@ class DictionaryPanel(Gtk.Box):
 
         try:
             self.dictionary = load_pairs(self.current_dict_file())
+
+            # v3.10.1 — खाली अर्थ वाली पंक्तियाँ (tombstone) सूची में न दिखें
+            self.dictionary = {
+                key: value for key, value in self.dictionary.items() if value
+            }
+
+            # v3.9.9 — हटाए गए शब्द दोबारा न दिखें
+            if dict_block is not None:
+                for blocked in dict_block.blocked_keys(self.current_mode):
+                    self.dictionary.pop(blocked, None)
         except Exception as exc:
             self.show_message(
                 Gtk.MessageType.ERROR, "Dictionary Load Error",
@@ -1095,7 +1129,11 @@ class DictionaryPanel(Gtk.Box):
     def completion_signature(self):
         """दोनों dictionary फ़ाइलों की mtime+size — बदलाव जाँचने के लिए।"""
         parts = []
-        for path in (self.e2h_dict_file, self.h2e_dict_file):
+        paths = [self.e2h_dict_file, self.h2e_dict_file]
+        if dict_block is not None:
+            paths.append(dict_block.BLOCK_FILE)   # v3.10.0
+
+        for path in paths:
             try:
                 stat = os.stat(path)
                 parts.append((path, int(stat.st_mtime), stat.st_size))
@@ -1107,6 +1145,13 @@ class DictionaryPanel(Gtk.Box):
         """v3.8.59 — नया शब्द जोड़ने पर पूरा model दोबारा न बनाएँ।"""
         if not key:
             return
+
+        # v3.9.9 — यह शब्द फिर जोड़ा गया है, तो पुराना "हटाया हुआ" निशान हटाएँ
+        if dict_block is not None:
+            try:
+                dict_block.unblock(self.current_mode, key)
+            except OSError:
+                pass
         key_mode = getattr(self, "key_mode", None)
         if key_mode is None:
             return
@@ -1117,6 +1162,23 @@ class DictionaryPanel(Gtk.Box):
         keys.append(key)
         keys.sort()
         self.all_keys = keys
+
+    def forget_key(self, key):
+        """v3.9.7 — हटाया/बदला हुआ शब्द सुझाव-सूची से भी हटे।"""
+        if not key:
+            return
+
+        key_mode = getattr(self, "key_mode", None)
+        if key_mode is not None:
+            key_mode.pop(key, None)
+
+        keys = getattr(self, "all_keys", None)
+        if keys is not None:
+            self.all_keys = [k for k in keys if k != key]
+
+        lower_keys = getattr(self, "_lower_keys", None)
+        if lower_keys is not None:
+            self._lower_keys = [(k, low) for k, low in lower_keys if k != key]
 
     def refresh_completion_model(self):
         """दोनों dictionary के शब्द याद रखें (v3.8.42)।
@@ -1410,6 +1472,8 @@ class DictionaryPanel(Gtk.Box):
 
         self.store_category(first)
         self.note_key(first)
+        if old_key and old_key != first:
+            self.forget_key(old_key)
         self.original_key = None
         self.clear_fields()
         self.update_suggestions()
@@ -1439,8 +1503,14 @@ class DictionaryPanel(Gtk.Box):
         self.push_undo()
         self.backup_before_change()
 
+        # v3.10.1 — user dictionary में खाली अर्थ वाली पंक्ति लिखें (tombstone),
+        # ताकि system dictionary की वही entry भी दब जाए
         value = self.dictionary.pop(key, None)
-        if not self.save_dictionary():
+        self.dictionary[key] = ""
+        saved = self.save_dictionary()
+        self.dictionary.pop(key, None)
+
+        if not saved:
             if value is not None:
                 self.dictionary[key] = value
             return
@@ -1450,6 +1520,16 @@ class DictionaryPanel(Gtk.Box):
             save_categories(self.dict_dir, self.categories)
         except OSError:
             pass
+
+        # v3.9.9 — system dictionary में भी यही शब्द हो तो उसे भी छिपाएँ
+        if dict_block is not None:
+            try:
+                dict_block.block(self.current_mode, key)
+            except OSError:
+                pass
+
+        # v3.9.7 — सुझाव-सूची से भी हटाएँ, वरना फिर दिखता रहता है
+        self.forget_key(key)
 
         self.clear_fields()
         self.update_suggestions()
@@ -1471,22 +1551,31 @@ class DictionaryPanel(Gtk.Box):
             self.load_dictionary()
 
         dialog = Gtk.Dialog(
-            title=self.t("एक साथ कई शब्द जोड़ें"), transient_for=self.get_toplevel(), modal=True
+            title=self.t("एक साथ कई शब्द जोड़ें"), transient_for=self.dialog_parent(), modal=True
         )
         dialog.set_default_size(560, 420)
         dialog.add_button(self.t("रद्द करें"), Gtk.ResponseType.CANCEL)
         dialog.add_button(self.t("जोड़ें"), Gtk.ResponseType.OK)
 
         box = dialog.get_content_area()
+        # v3.10.4 — भाषा शब्दों से अपने आप तय होगी, इसलिए यहाँ नाम नहीं लिखते
+        target_label = Gtk.Label()
+        target_label.set_markup(
+            "<b>भाषा अपने आप पहचानी जाएगी</b> — जोड़ते समय बताया जाएगा कि "
+            "कौन-सी dictionary में जुड़ रहे हैं।"
+        )
+        target_label.set_xalign(0)
+        target_label.set_line_wrap(True)
+        box.pack_start(target_label, False, False, 8)
+
         hint = Gtk.Label()
         hint.set_markup(
             "<span size='small'>हर पंक्ति में एक शब्द — <b>word=meaning</b>, "
-            "या Tab/comma से अलग। खाली पंक्तियाँ और # से शुरू पंक्तियाँ छोड़ दी जाती हैं।"
-            f"\nलक्ष्य dictionary: <b>{os.path.basename(self.current_dict_file())}</b></span>"
+            "या Tab/comma से अलग। खाली पंक्तियाँ और # से शुरू पंक्तियाँ छोड़ दी जाती हैं।</span>"
         )
         hint.set_xalign(0)
         hint.set_line_wrap(True)
-        box.pack_start(hint, False, False, 8)
+        box.pack_start(hint, False, False, 4)
 
         # v3.8.59 — एक साथ जोड़ते समय भी श्रेणी चुनें
         cat_row = Gtk.Box(spacing=8)
@@ -1521,7 +1610,7 @@ class DictionaryPanel(Gtk.Box):
         if response != Gtk.ResponseType.OK:
             return
 
-        # v3.8.97 — चिपकाए पाठ की भाषा देखकर सही dictionary चुनें
+        # v3.10.4 — पहले भाषा पहचानें (auto), फिर सही dictionary के साथ सारांश दिखाएँ
         detected = detect_bulk_direction(text)
         if detected and detected != self.current_mode:
             if detected == "H2E":
@@ -1530,7 +1619,6 @@ class DictionaryPanel(Gtk.Box):
                 self.rb_e2h.set_active(True)
             self.current_mode = detected
             self.load_dictionary()
-            # v3.8.99 — Manager में set_status नहीं है; status_label इस्तेमाल करें
             self.status_label.set_markup(
                 "<span weight='bold' foreground='#27ae60'>✔ "
                 + ("हिन्दी → अंग्रेज़ी" if detected == "H2E" else "अंग्रेज़ी → हिन्दी")
@@ -1569,49 +1657,29 @@ class DictionaryPanel(Gtk.Box):
                 apply_bulk_category(key)
                 added += 1
             elif self.dictionary[existing] == value:
+                # v3.10.9 — पहले से वही अर्थ: चुपचाप छोड़ें, पूछें नहीं
                 unchanged += 1
-                duplicates.append((existing, value, True))  # v3.8.98 — फिर भी पूछें
                 continue
             else:
                 duplicates.append((existing, value, False))
 
-        # 2) मौजूदा शब्दों के लिए एक-एक करके पूछें:
-        #    स्किप / ओवरराइट / सभी स्किप / सभी ओवरराइट
+        # 2) मौजूदा शब्दों के लिए एक ही सूची (v3.11.0) — बार-बार popup नहीं
         overwritten = 0
         skipped = 0
-        bulk_choice = None
 
-        for item in duplicates:
-            key, value = item[0], item[1]
-            same_value = item[2] if len(item) > 2 else False
+        if duplicates:
+            chosen = self.ask_duplicates_list(duplicates)
+            if chosen is None:
+                return   # उपयोगकर्ता ने रद्द किया
 
-            if bulk_choice == "overwrite":
-                self.dictionary[key] = value
-                apply_bulk_category(key)
-                overwritten += 1
-                continue
-            if bulk_choice == "skip":
-                skipped += 1
-                continue
-
-            choice = self.ask_duplicate_action(
-                key, self.dictionary.get(key, ""), value, same_value=same_value
-            )
-
-            if choice == "overwrite":
-                self.dictionary[key] = value
-                apply_bulk_category(key)
-                overwritten += 1
-            elif choice == "skip":
-                skipped += 1
-            elif choice == "overwrite_all":
-                self.dictionary[key] = value
-                apply_bulk_category(key)
-                overwritten += 1
-                bulk_choice = "overwrite"
-            else:  # skip_all (या dialog बंद) — बाकी सब छोड़ दें
-                skipped += 1
-                bulk_choice = "skip"
+            for item in duplicates:
+                key, value = item[0], item[1]
+                if key in chosen:
+                    self.dictionary[key] = value
+                    apply_bulk_category(key)
+                    overwritten += 1
+                else:
+                    skipped += 1
 
         if not self.save_dictionary():
             return
@@ -1773,12 +1841,90 @@ class DictionaryPanel(Gtk.Box):
         )
         self.update_suggestions()
 
+    def ask_duplicates_list(self, duplicates):
+        """v3.11.0 — सारे duplicate एक ही सूची में; जिन्हें बदलना है उन पर टिक।
+
+        लौटाता है: चुने गए शब्दों का set, या None (रद्द)।
+        """
+        dialog = Gtk.Dialog(
+            title="पहले से मौजूद शब्द",
+            transient_for=self.dialog_parent(),
+            modal=True,
+        )
+        dialog.set_default_size(700, 440)
+        dialog.add_button(self.t("रद्द करें"), Gtk.ResponseType.CANCEL)
+        dialog.add_button("लागू करें", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+
+        box = dialog.get_content_area()
+        box.set_border_width(12)
+
+        head = Gtk.Label()
+        head.set_xalign(0)
+        head.set_line_wrap(True)
+        head.set_markup(
+            f"<b>{len(duplicates)}</b> शब्द पहले से dictionary में मौजूद हैं।\n"
+            "जिन शब्दों का अर्थ <b>बदलना</b> है, उन पर टिक लगाइए; "
+            "बाकी पुराने अर्थ वैसे ही रहेंगे।"
+        )
+        box.pack_start(head, False, False, 6)
+
+        tools = Gtk.Box(spacing=8)
+        all_button = Gtk.Button(label="सभी चुनें")
+        none_button = Gtk.Button(label="कोई नहीं")
+        tools.pack_start(all_button, False, False, 0)
+        tools.pack_start(none_button, False, False, 0)
+        box.pack_start(tools, False, False, 4)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        inner.set_border_width(6)
+
+        checks = {}
+        for item in duplicates:
+            key, value = item[0], item[1]
+            old_value = self.dictionary.get(key, "")
+
+            row = Gtk.Box(spacing=8)
+            check = Gtk.CheckButton()
+            checks[key] = check
+            row.pack_start(check, False, False, 0)
+
+            label = Gtk.Label()
+            label.set_xalign(0)
+            label.set_line_wrap(True)
+            label.set_markup(
+                f"<b>{key}</b> — पुराना: {old_value or '—'}  →  नया: <b>{value or '—'}</b>"
+            )
+            row.pack_start(label, True, True, 0)
+            inner.pack_start(row, False, False, 0)
+
+        scroller.add(inner)
+        box.pack_start(scroller, True, True, 0)
+
+        def set_all(_widget, state):
+            for check in checks.values():
+                check.set_active(state)
+
+        all_button.connect("clicked", set_all, True)
+        none_button.connect("clicked", set_all, False)
+
+        dialog.show_all()
+        response = dialog.run()
+        selected = {key for key, check in checks.items() if check.get_active()}
+        dialog.destroy()
+
+        if response != Gtk.ResponseType.OK:
+            return None
+        return selected
+
     def ask_duplicate_action(self, key, old_value, new_value, same_value=False):
         """मौजूदा शब्द के लिए विकल्प: स्किप / ओवरराइट / सभी स्किप / सभी ओवरराइट।"""
         dialog = Gtk.Dialog(
-            title=self.t("शब्द पहले से मौजूद है"), transient_for=self.get_toplevel(), modal=True
+            title=self.t("शब्द पहले से मौजूद है"), transient_for=self.dialog_parent(), modal=True
         )
-        dialog.set_default_size(560, 260)
+        dialog.set_default_size(640, 300)   # v3.10.2 — बड़ा, ताकि पाठ न कटे
 
         dialog.add_button(self.t("⏭ स्किप करें"), Gtk.ResponseType.NO)
         dialog.add_button(self.t("🔁 ओवरराइट करें"), Gtk.ResponseType.YES)
@@ -1786,21 +1932,35 @@ class DictionaryPanel(Gtk.Box):
         dialog.add_button(self.t("सभी ओवरराइट"), 101)
 
         box = dialog.get_content_area()
+        box.set_border_width(16)            # v3.10.2 — किनारों से पाठ न चिपके
+
         label = Gtk.Label()
         label.set_xalign(0)
+        label.set_yalign(0)
         label.set_line_wrap(True)
+        label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        label.set_max_width_chars(64)
+        label.set_width_chars(56)
         if same_value:
             extra = "यह शब्द पहले से इसी meaning के साथ मौजूद है।\n\n"
         else:
             extra = ""
 
+        direction_text = (
+            "हिन्दी → अंग्रेज़ी" if self.current_mode == "H2E" else "अंग्रेज़ी → हिन्दी"
+        )
+        dict_name = os.path.basename(self.current_dict_file())
+
         label.set_markup(
-            f"<b>{key}</b> पहले से dictionary में है।\n\n"
+            f"<b>{key}</b> पहले से इस dictionary में मौजूद है:\n"
+            f"<span size='small' foreground='#5b6b7f'>{direction_text} — {dict_name}</span>\n\n"
             f"{extra}"
-            f"पुराना meaning:  <b>{old_value}</b>\n"
-            f"नया meaning:     <b>{new_value}</b>\n\n"
-            "ओवरराइट करें, या पुराना रहने दें (स्किप)?\n"
-            "बहुत सारे शब्द हों तो 'सभी स्किप' चुनकर बाद में सुधार कर सकते हैं।"
+            f"पुराना अर्थ:  <b>{old_value or '—'}</b>\n"
+            f"नया अर्थ:     <b>{new_value or '—'}</b>\n\n"
+            "क्या करना है?\n"
+            "• <b>स्किप</b> — पुराना अर्थ वैसा ही रहेगा\n"
+            "• <b>ओवरराइट</b> — नया अर्थ लिख दिया जाएगा\n"
+            "बहुत सारे शब्द हों तो ‘सभी स्किप’ चुनकर बाद में एक-एक करके सुधार सकते हैं।"
         )
         box.pack_start(label, False, False, 14)
 
@@ -1813,7 +1973,7 @@ class DictionaryPanel(Gtk.Box):
             Gtk.ResponseType.NO: "skip",
             100: "skip_all",
             101: "overwrite_all",
-        }.get(response, "skip_all")
+        }.get(response, "skip")   # v3.10.3 — बिना चुनाव बंद हो तो सिर्फ़ यही शब्द छूटे
 
     def on_import(self, _widget):
         chooser = Gtk.FileChooserDialog(

@@ -19,6 +19,11 @@ import os
 import re
 
 try:
+    import dict_block
+except ImportError:  # pragma: no cover
+    dict_block = None
+
+try:
     import text_options
 except ImportError:  # pragma: no cover
     text_options = None
@@ -38,7 +43,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.9.2"
+    APP_VERSION = "3.11.1"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -582,7 +587,8 @@ def _read_dictionary_file(path):
                 key = key.strip()
                 value = value.strip()
 
-                if key and value:
+                # v3.10.1 — खाली अर्थ (key=) = "हटाया हुआ"; इसे भी रखें
+                if key:
                     entries[key] = value
     except (OSError, UnicodeDecodeError) as exc:
         print("Dictionary File Error:", exc)
@@ -609,6 +615,15 @@ def _dictionary_signature(dict_dirs):
                 parts.append((path, stat.st_mtime_ns, stat.st_size))
             except OSError:
                 parts.append((path, None, None))
+
+    # v3.10.0 — हटाए गए शब्दों की फ़ाइल भी हस्ताक्षर में, वरना पुराना cache चलता रहता है
+    if dict_block is not None:
+        try:
+            stat = os.stat(dict_block.BLOCK_FILE)
+            parts.append((dict_block.BLOCK_FILE, stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            parts.append((getattr(dict_block, "BLOCK_FILE", "blocked"), None, None))
+
     return tuple(parts)
 
 
@@ -640,6 +655,14 @@ def load_dictionary(dict_dirs=None):
             for eng, hin in _read_dictionary_file(e2h_path).items():
                 if hin not in dictionary:
                     dictionary[hin] = eng
+
+    # v3.9.9 — उपयोगकर्ता ने जिन शब्दों को हटाया है, वे system dictionary से भी न आएँ
+    if dict_block is not None:
+        for blocked in dict_block.blocked_keys("H2E"):
+            dictionary.pop(blocked, None)
+
+    # v3.10.1 — खाली अर्थ वाली (हटाई गई) entries छोड़ दें
+    dictionary = {key: value for key, value in dictionary.items() if value}
 
     if not dictionary:
         _LOAD_CACHE["signature"] = signature
@@ -819,7 +842,8 @@ def translate(text):
                     last_reason = str(exc)
 
             if translated:
-                online_results[index] = translated
+                # v3.11.1 — providers कभी-कभी अंत में " -" या बुलेट जोड़ देते हैं
+                online_results[index] = translated.strip().strip("-–—•*").strip()
                 continue
 
             # सभी providers विफल — cooldown लगाएँ।
@@ -892,15 +916,12 @@ def translate(text):
     result = re.sub(r" +", " ", result)
     result = result.strip()
 
-    # v3.2.0 — पूरे वाक्य को Title Case नहीं करते; Google जैसी
-    # capitalisation बनी रहती है ("I have a lot of work to do today"),
-    # सिर्फ़ वाक्य का पहला अक्षर बड़ा किया जाता है।
-    if result and result[0].isalpha():
-        result = result[0].upper() + result[1:]
-
-    # v3.8.76 — अतिरिक्त विकल्प (कैपिटलाइजेशन / स्पेस) शॉर्टकट में भी लागू हों
+    # v3.9.6 — कैपिटलाइजेशन का फ़ैसला अब पूरी तरह विकल्प के हाथ में है;
+    # बंद हो तो पहला अक्षर भी बड़ा नहीं होगा।
     if text_options is not None:
-        result = text_options.apply_options(result)
+        result = text_options.apply_options(
+            result, lower_when_off=not skip_dictionary
+        )
 
     return result
 

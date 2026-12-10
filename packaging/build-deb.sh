@@ -51,6 +51,7 @@ REQUIRED_FILES=(
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/dm_office_app.py"
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/translation_providers.py"
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/text_options.py"
+    "$SCRIPT_DIR/usr/share/dm-office-tools/stable/dict_block.py"
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/dictionary_mirror.py"
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/run_english_to_hindi.sh"
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/run_hindi_to_english.sh"
@@ -98,6 +99,7 @@ hindi_to_english_hybrid.py
 smart_dictionary_manager.py
 translation_providers.py
 text_options.py
+dict_block.py
 dictionary_mirror.py
 soht_version.py
 run_english_to_hindi.sh

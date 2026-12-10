@@ -114,22 +114,34 @@ def backup_file(path):
         return None
 
 
-def mirror_file(source_path, target_path, quiet=False):
-    """एक फ़ाइल की values merge करें; बदली values की संख्या लौटाएँ।"""
+def mirror_file(source_path, target_path, quiet=False, overwrite=False):
+    """एक फ़ाइल merge करें; बदली/जोड़ी गई entries की संख्या लौटाएँ।
+
+    v3.9.8 — डिफ़ॉल्ट रूप से सिर्फ़ **नई** entries जोड़ी जाती हैं; उपयोगकर्ता की
+    सुधरी हुई values कभी नहीं मिटतीं। `overwrite=True` पर ही source जीतता है।
+    """
     source = load_pairs(source_path)
     if not source:
         return 0
 
     target = load_pairs(target_path)
 
-    changed = sum(
-        1 for key, value in source.items() if target.get(key) != value
-    )
-    if changed == 0 and set(target) >= set(source):
-        return 0
-
-    merged = dict(target)
-    merged.update(source)  # source की values जीतती हैं
+    if overwrite:
+        changed = sum(
+            1 for key, value in source.items() if target.get(key) != value
+        )
+        if changed == 0 and set(target) >= set(source):
+            return 0
+        merged = dict(target)
+        merged.update(source)          # source की values जीतती हैं
+        note = f"{changed} values updated"
+    else:
+        changed = sum(1 for key in source if key not in target)
+        if changed == 0:
+            return 0
+        merged = dict(source)
+        merged.update(target)          # उपयोगकर्ता की values सुरक्षित
+        note = f"{changed} new entries added"
 
     backup_file(target_path)
     write_pairs(target_path, merged)
@@ -137,8 +149,7 @@ def mirror_file(source_path, target_path, quiet=False):
     if not quiet:
         print(
             f"   {os.path.basename(target_path)}: "
-            f"{len(target)} → {len(merged)} entries "
-            f"({changed} values updated)"
+            f"{len(target)} → {len(merged)} entries ({note})"
         )
     return changed
 
@@ -150,6 +161,11 @@ def main():
     parser.add_argument("--source", required=True, help="source dictionary directory")
     parser.add_argument("--target", required=True, help="user dictionary directory")
     parser.add_argument("--quiet", action="store_true", help="minimal output")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="source values को user values पर भी लिखें (सावधानी से)",
+    )
     args = parser.parse_args()
 
     if not os.path.isdir(args.source):
@@ -165,10 +181,11 @@ def main():
             os.path.join(args.source, name),
             os.path.join(args.target, name),
             args.quiet,
+            args.overwrite,
         )
 
     if not args.quiet:
-        print(f"✅ User dictionary mirror पूरा — {total} values updated")
+        print(f"✅ User dictionary mirror पूरा — {total} entries")
     return 0
 
 

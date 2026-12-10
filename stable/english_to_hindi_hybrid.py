@@ -23,6 +23,11 @@ import os
 import re
 
 try:
+    import dict_block
+except ImportError:  # pragma: no cover
+    dict_block = None
+
+try:
     import text_options
 except ImportError:  # pragma: no cover
     text_options = None
@@ -40,7 +45,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.9.2"
+    APP_VERSION = "3.11.1"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -224,7 +229,8 @@ def _read_dictionary_file(path):
                 eng = eng.strip().lower()
                 hin = hin.strip()
 
-                if eng and hin:
+                # v3.10.1 — खाली अर्थ (key=) = "हटाया हुआ"; इसे भी रखें
+                if eng:
                     entries[eng] = hin
     except (OSError, UnicodeDecodeError) as exc:
         print("Dictionary File Error:", exc)
@@ -257,6 +263,15 @@ def _dictionary_signature(dict_dirs):
                 parts.append((path, stat.st_mtime_ns, stat.st_size))
             except OSError:
                 parts.append((path, None, None))
+
+    # v3.10.0 — हटाए गए शब्दों की फ़ाइल भी हस्ताक्षर में, वरना पुराना cache चलता रहता है
+    if dict_block is not None:
+        try:
+            stat = os.stat(dict_block.BLOCK_FILE)
+            parts.append((dict_block.BLOCK_FILE, stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            parts.append((getattr(dict_block, "BLOCK_FILE", "blocked"), None, None))
+
     return tuple(parts)
 
 
@@ -288,6 +303,14 @@ def load_dictionary(dict_dirs=None):
         # पहले आने वाली directory (user) की entries priority रखती हैं।
         for key, value in _read_dictionary_file(path).items():
             entries.setdefault(key, value)
+
+    # v3.9.9 — उपयोगकर्ता ने जिन शब्दों को हटाया है, वे system dictionary से भी न आएँ
+    if dict_block is not None:
+        for blocked in dict_block.blocked_keys("E2H"):
+            entries.pop(blocked, None)
+
+    # v3.10.1 — खाली अर्थ वाली (हटाई गई) entries छोड़ दें
+    entries = {key: value for key, value in entries.items() if value}
 
     if not entries:
         _LOAD_CACHE["signature"] = signature
@@ -921,6 +944,8 @@ def translate(text):
             translated = google_translate_text(text)
 
             if translated:
+                # v3.11.1 — providers कभी-कभी अंत में " -" या बुलेट जोड़ देते हैं
+                translated = translated.strip().strip("-–—•*").strip()
                 return formal_register(translated)
 
         print(

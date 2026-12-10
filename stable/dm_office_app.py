@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.9.2"
+    APP_VERSION = "3.11.1"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -97,6 +97,7 @@ STRINGS = {
     "dict_title": {"hi": "Dictionary Manager", "en": "Dictionary Manager"},
     "btn_new": {"hi": "➕ नया शब्द जोड़ें", "en": "➕ Add New Word"},
     "btn_edit": {"hi": "✏️ शब्द सुधारें / खोजें और हटाएँ", "en": "✏️ Edit / Search / Delete"},
+    "btn_bulk_main": {"hi": "📋 एक साथ कई शब्द जोड़ें", "en": "📋 Add Many Words at Once"},
     "entries": {"hi": "कुल प्रविष्टियाँ", "en": "Total Entries"},
     "dict_e2h": {"hi": "अंग्रेज़ी-हिन्दी डिक्शनरी", "en": "English-Hindi Dictionary"},
     "dict_h2e": {"hi": "हिन्दी-अंग्रेज़ी डिक्शनरी", "en": "Hindi-English Dictionary"},
@@ -428,6 +429,17 @@ class Dashboard(Gtk.Window):
 
     def __init__(self):
         super().__init__(title="DM Office Translator")
+
+        # v3.9.4 — ऐप हमेशा लाइट रंग-योजना में चले। डार्क थीम में GTK पाठ का रंग
+        # सफ़ेद कर देता था, जिससे सफ़ेद पृष्ठभूमि पर अक्षर छिप जाते थे।
+        try:
+            gtk_settings = Gtk.Settings.get_default()
+            if gtk_settings is not None:
+                # v3.9.5 — कुछ थीम सिर्फ़ डार्क रूप में आती हैं, इसलिए थीम का नाम भी लाइट रखें
+                gtk_settings.set_property("gtk-application-prefer-dark-theme", False)
+                gtk_settings.set_property("gtk-theme-name", "Adwaita")
+        except Exception:
+            pass
 
         # v3.8.25 — Dock में अलग आइकन न दिखे; यही नाम .desktop की
         # StartupWMClass से मिलता है।
@@ -944,7 +956,10 @@ class Dashboard(Gtk.Window):
         input_buffer = self.input_view.get_buffer()
         self.input_base_tag = input_buffer.create_tag("base", foreground="#172b4d")
         self.input_base_tag.set_priority(input_buffer.get_tag_table().get_size() - 1)
+        self.apply_input_base_tag()
         input_buffer.connect("changed", self.on_input_changed)
+        # v3.9.5 — टाइप होते ही (preedit सहित) रंग लगे
+        input_buffer.connect("insert-text", self.on_input_inserted)
         self.input_view.connect("focus-in-event", self.refresh_placeholder)
         self.input_view.connect("focus-out-event", self.refresh_placeholder)
         scroller.add(self.input_view)
@@ -1022,8 +1037,11 @@ class Dashboard(Gtk.Window):
         # v3.8.77 — Tab से कर्सर बटनों पर
         self.output_view.connect("key-press-event", self.on_output_tab)
 
-        # v3.8.7 — dictionary में न मिलने वाले शब्द लाल दिखें
+        # v3.9.3 — पहले base रंग (गहरा), फिर लाल — बाद वाला tag ऊपर रहता है
         buffer = self.output_view.get_buffer()
+        self.output_base_tag = buffer.create_tag("base", foreground="#172b4d")
+
+        # v3.8.7 — dictionary में न मिलने वाले शब्द लाल दिखें
         self.unknown_tag = buffer.create_tag("unknown", foreground="#d00000",
                                              weight=700)
         scroller.add(self.output_view)
@@ -1060,6 +1078,10 @@ class Dashboard(Gtk.Window):
 
         body.pack_start(
             self.button(self.t("btn_new"), self.on_open_manager_new, "soft"),
+            False, False, 0,
+        )
+        body.pack_start(
+            self.button(self.t("btn_bulk_main"), self.on_open_manager_bulk, "soft"),
             False, False, 0,
         )
         body.pack_start(
@@ -1126,7 +1148,7 @@ class Dashboard(Gtk.Window):
                 self.set_status(
                     "Dictionary Manager पहले से खुला है — वही window सामने लाई गई"
                 )
-                return
+                return existing
             except Exception:
                 # पुरानी window ठीक नहीं है — सूची से हटाकर नई बनाएँ
                 if existing in self.managers:
@@ -1154,8 +1176,10 @@ class Dashboard(Gtk.Window):
                 manager.panel.search_entry.grab_focus()
 
             self.set_status("Dictionary Manager खुल गया")
+            return manager
         except Exception as exc:  # noqa: BLE001
             self.set_status(f"Manager नहीं खुल सका: {exc}")
+            return None
 
     def on_manager_closed(self, manager):
         if manager in self.managers:
@@ -1164,6 +1188,28 @@ class Dashboard(Gtk.Window):
 
     def on_open_manager_new(self, *_args):
         self.open_manager("new")
+
+    def on_open_manager_bulk(self, *_args):
+        """v3.10.7 — सीधे "एक साथ कई शब्द" डायलॉग; Manager खिड़की नहीं खुलती।"""
+        try:
+            manager = sdm.DictionaryApp()
+        except Exception as exc:  # noqa: BLE001
+            self.set_status(f"डायलॉग नहीं खुल सका: {exc}")
+            return
+
+        def show_bulk_dialog():
+            try:
+                manager.panel.on_bulk_add(None)
+            except Exception:
+                pass
+            finally:
+                try:
+                    manager.destroy()
+                except Exception:
+                    pass
+            return False
+
+        GLib.idle_add(show_bulk_dialog)
 
     def on_open_manager_update(self, *_args):
         self.open_manager("update")
@@ -1432,7 +1478,7 @@ class Dashboard(Gtk.Window):
             # v3.9.0 — हर 2 सेकंड dictionary फ़ाइलें जाँचें
             if not getattr(self, "_dict_watch_source", None):
                 self._dict_watch_source = GLib.timeout_add_seconds(
-                    2, self.watch_dictionary_files
+                    5, self.watch_dictionary_files
                 )
         except Exception:
             pass
@@ -1441,8 +1487,16 @@ class Dashboard(Gtk.Window):
     def dictionary_signature(self):
         """v3.9.0 — दोनों dictionary फ़ाइलों की mtime+size।"""
         parts = []
-        for name in (sdm.E2H_FILENAME, sdm.H2E_FILENAME):
-            path = os.path.join(DICT_DIR, name)
+        paths = [os.path.join(DICT_DIR, name) for name in (sdm.E2H_FILENAME, sdm.H2E_FILENAME)]
+
+        # v3.10.0 — हटाए गए शब्दों की फ़ाइल भी देखें
+        try:
+            import dict_block
+            paths.append(dict_block.BLOCK_FILE)
+        except ImportError:
+            pass
+
+        for path in paths:
             try:
                 stat = os.stat(path)
                 parts.append((int(stat.st_mtime), stat.st_size))
@@ -1553,19 +1607,28 @@ class Dashboard(Gtk.Window):
             "दिशा: " + ("Hindi → English" if self.direction == "H2E" else "English → Hindi")
         )
 
+    def on_input_inserted(self, *_args):
+        """अक्षर जुड़ते ही रंग लगाएँ (idle में, ताकि buffer तैयार हो)।"""
+        GLib.idle_add(self.apply_input_base_tag)
+        return False
+
+    def apply_input_base_tag(self):
+        """v3.9.3 — इनपुट के पूरे पाठ पर गहरा रंग (डार्क थीम में सफ़ेद-पर-सफ़ेद न हो)।"""
+        try:
+            buffer = self.input_view.get_buffer()
+            tag = buffer.get_tag_table().lookup("base")
+            if tag is None:
+                tag = buffer.create_tag("base", foreground="#172b4d")
+            self.input_base_tag = tag
+            buffer.apply_tag(tag, buffer.get_start_iter(), buffer.get_end_iter())
+        except Exception:
+            pass
+
     def on_input_changed(self, _buffer):
         self.update_input_counter()
 
-        # v3.9.2 — पाठ का रंग हर हाल में गहरा रहे
-        try:
-            buffer = self.input_view.get_buffer()
-            buffer.apply_tag(
-                self.input_base_tag,
-                buffer.get_start_iter(),
-                buffer.get_end_iter(),
-            )
-        except Exception:
-            pass
+        # v3.9.2/3 — पाठ का रंग हर हाल में गहरा रहे
+        self.apply_input_base_tag()
 
         # v3.8.63 — भाषा अपने आप पहचानकर दिशा बदलें
         self.apply_detected_direction(self.get_input_text())
@@ -1637,6 +1700,7 @@ class Dashboard(Gtk.Window):
         return False
 
     def refresh_placeholder(self, *_args):
+        self.apply_input_base_tag()
         """खोज/खाली होने पर placeholder दिखाएँ, टाइप करते ही छिपा दें।"""
         if not hasattr(self, "input_placeholder"):
             return False
@@ -1685,6 +1749,16 @@ class Dashboard(Gtk.Window):
         """आउटपुट लिखें; dictionary में न मिले शब्द लाल रंग में (v3.8.9)।"""
         buffer = self.output_view.get_buffer()
         buffer.set_text(text or "")
+
+        # v3.9.3 — पूरे पाठ पर गहरा रंग, वरना डार्क थीम में सफ़ेद-पर-सफ़ेद हो जाता है
+        base = buffer.get_tag_table().lookup("base")
+        if base is None:
+            base = buffer.create_tag("base", foreground="#172b4d")
+        self.output_base_tag = base
+        try:
+            buffer.apply_tag(base, buffer.get_start_iter(), buffer.get_end_iter())
+        except Exception:
+            pass
 
         spans = self.find_unknown_spans(text or "", unknown_words)
 
@@ -1843,6 +1917,8 @@ class Dashboard(Gtk.Window):
             text,
             capitalise=self.opt_cap.get_active(),
             spaces=self.opt_space.get_active(),
+            # v3.9.6 — ऑनलाइन मोड में Google का पाठ जैसा है वैसा रहे
+            lower_when_off=not os.path.exists(ONLINE_MARKER),
         )
 
     def on_copy(self, *_args):
