@@ -3,7 +3,7 @@
 **Smart Office Hybrid Translator (SOHT) & Smart Dictionary Manager**\
 **स्मार्ट ऑफिस हाइब्रिड ट्रांसलेटर एवं स्मार्ट डिक्शनरी मैनेजर**
 
-[![Version](https://img.shields.io/badge/version-3.11.1-blue)](#version-history)
+[![Version](https://img.shields.io/badge/version-3.13.2-blue)](#version-history)
 [![Status](https://img.shields.io/badge/status-stable-success)](#)
 [![Platform](https://img.shields.io/badge/platform-Ubuntu%2024.04%2B-orange)](#system-requirements)
 
@@ -12,7 +12,7 @@
 
 | जानकारी | विवरण |
 |---|---|
-| **वर्तमान संस्करण** | 3.11.1 Stable |
+| **वर्तमान संस्करण** | 3.13.2 Stable |
 | **स्थिति** | Stable Release |
 | **प्लेटफ़ॉर्म** | Ubuntu Linux 24.04 LTS एवं बाद के संस्करण |
 | **डेवलपर** | Dharmendra Marko |
@@ -133,7 +133,7 @@ dm-office-tools-shortcuts test
 
 ### तरीका 1: Double-click से (अनुशंसित)
 
-1.  GitHub Releases से `dm-office-tools_3.11.1_amd64.deb` डाउनलोड करें।
+1.  GitHub Releases से `dm-office-tools_3.13.2_amd64.deb` डाउनलोड करें।
 2.  Downloads फ़ोल्डर खोलें।
 3.  `.deb` फ़ाइल पर Double-click करें।
 4.  Ubuntu Software / App Center खुलने पर **Install** पर क्लिक करें।
@@ -148,7 +148,7 @@ dm-office-tools-shortcuts test
 
 ``` bash
 cd ~/Downloads
-sudo apt install ./dm-office-tools_3.11.1_amd64.deb
+sudo apt install ./dm-office-tools_3.13.2_amd64.deb
 ```
 
 ### इंस्टॉलेशन की पुष्टि
@@ -162,7 +162,7 @@ dpkg -s dm-office-tools | grep -E "Package:|Version:|Status:"
 ``` text
 Package: dm-office-tools
 Status: install ok installed
-Version: 3.11.1
+Version: 3.13.2
 ```
 
 संस्करण जाँचने के लिए:
@@ -524,7 +524,16 @@ Installed translators इस path का उपयोग करते हैं:
 
 | Version | स्थिति | मुख्य बदलाव |
 |---|---|---|
-| **3.11.1** | Current Stable | ऑनलाइन परिणाम से फालतू डैश/बुलेट हटते हैं |
+| **3.13.2** | Current Stable | apt-repo publish atomic + signature चेतावनी |
+| **3.13.2** | Previous Release | E2H सुधार |
+| **3.13.2** | Previous Release | keep_caps सफ़ाई |
+| **3.12.3** | Previous Release | उलटी key normalized |
+| **3.12.2** | Previous Release | नामों के बड़े अक्षर सुरक्षित |
+| **3.12.1** | Previous Release | क्ष cluster, input normalization |
+| **3.12.0** | Previous Release | क्ष cluster, nukta सफ़ाई |
+| **3.11.3** | Previous Release | जुड़े शब्द लिप्यंतरण |
+| **3.11.2** | Previous Release | जुड़े शब्दों में लाल रंग |
+| **3.11.1** | Previous Release | डैश सफ़ाई |
 | **3.11.0** | Previous Release | duplicate की एक सूची |
 | **3.10.9** | Previous Release | वही अर्थ चुपचाप छूटे |
 | **3.10.8** | Previous Release | duplicate पर एक सवाल |
@@ -688,8 +697,8 @@ terms के अंतर्गत उपलब्ध है।
 | **Developer** | Dharmendra Marko |
 | **Project** | DM Office Translator |
 | **Components** | Smart Office Hybrid Translator (SOHT) एवं Smart Dictionary Manager |
-| **Current Version** | 3.11.1 Stable |
-| **Package** | `dm-office-tools_3.11.1_amd64.deb` |
+| **Current Version** | 3.13.2 Stable |
+| **Package** | `dm-office-tools_3.13.2_amd64.deb` |
 | **Architecture** | amd64 |
 | **Repository** | `DM_Office_Translator` |
 

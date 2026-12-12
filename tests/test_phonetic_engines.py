@@ -99,3 +99,60 @@ class TestH2EPhoneticEngine:
     def test_unknown_chars_preserved(self, h2e):
         result = h2e.h2e_offline_transliterate_word("जबलपुर123")
         assert "123" in result
+
+
+# =========================================================
+# v3.13.0 — correction boundary, blocked keys, kh/gh/ph, संक्षेप
+# =========================================================
+
+import english_to_hindi_hybrid as e2h
+import dict_block
+
+
+def _temp_dict(tmp_path, monkeypatch, lines):
+    (tmp_path / e2h.E2H_DICT_FILENAME).write_text(lines, encoding="utf-8")
+    monkeypatch.setattr(e2h, "USER_DICT_DIR", str(tmp_path))
+    monkeypatch.setattr(e2h, "SYSTEM_DICT_DIR", str(tmp_path / "none"))
+    monkeypatch.setattr(dict_block, "BLOCK_FILE", str(tmp_path / "blocked.txt"))
+    e2h._LOAD_CACHE["signature"] = None
+    e2h._LOAD_CACHE["value"] = None
+
+
+def test_correction_needs_word_boundary():
+    assert e2h.e2h_offline_transliterate_word("bharat") == "भारत"
+    assert e2h.e2h_offline_transliterate_word("bharatpur") == "भरतपुर"
+
+
+def test_dict_hit_vs_fallback(tmp_path, monkeypatch):
+    _temp_dict(tmp_path, monkeypatch, "Dixit=दीक्षित\n")
+    assert e2h.translate("Dixit") == "दीक्षित"        # dictionary
+    assert e2h.translate("Saxena") == "सक्सेना"       # fallback
+
+
+def test_blocked_key_is_case_insensitive(tmp_path, monkeypatch):
+    _temp_dict(tmp_path, monkeypatch, "Dixit=दीक्षित\n")
+
+    dict_block.block("E2H", "Dixit")                 # जैसा टाइप किया
+    e2h._LOAD_CACHE["signature"] = None
+    e2h._LOAD_CACHE["value"] = None
+
+    assert e2h.translate("Dixit") != "दीक्षित"        # हटा हुआ शब्द लागू नहीं
+
+
+def test_gh_default_is_ga():
+    result = e2h.e2h_offline_transliterate_word("Ghanshyam")
+    assert result and all("\u0900" <= ch <= "\u097F" for ch in result)
+    assert result[0] in "गघ"                          # nukta (ग़) नहीं
+    assert "ग़" not in result
+
+
+def test_acronyms_stay_latin(tmp_path, monkeypatch):
+    _temp_dict(tmp_path, monkeypatch, "")
+    assert e2h.translate("FIR") == "FIR"
+    assert e2h.translate("IPC") == "IPC"
+    assert e2h.translate("WP") == "WP"
+
+
+def test_acronym_from_dictionary(tmp_path, monkeypatch):
+    _temp_dict(tmp_path, monkeypatch, "FIR=प्रथम सूचना रिपोर्ट\n")
+    assert e2h.translate("FIR") == "प्रथम सूचना रिपोर्ट"

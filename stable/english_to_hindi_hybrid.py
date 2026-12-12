@@ -45,7 +45,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.11.1"
+    APP_VERSION = "3.13.2"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -307,7 +307,7 @@ def load_dictionary(dict_dirs=None):
     # v3.9.9 — उपयोगकर्ता ने जिन शब्दों को हटाया है, वे system dictionary से भी न आएँ
     if dict_block is not None:
         for blocked in dict_block.blocked_keys("E2H"):
-            entries.pop(blocked, None)
+            entries.pop(blocked.strip().lower(), None)   # v3.13.0 — key lowercase है
 
     # v3.10.1 — खाली अर्थ वाली (हटाई गई) entries छोड़ दें
     entries = {key: value for key, value in entries.items() if value}
@@ -380,22 +380,34 @@ PHONETIC_CORRECTIONS = [
 # entries के रूप में रखे गए हैं, जहाँ user उन्हें बदल भी सकता है।
 
 
+# v3.13.0 — ये सुधार सिर्फ़ पूरे शब्द पर लागू हों (भरत → भारत, पर भरतपुर नहीं)।
+# बाकी सुधार compound के अंदर भी चलते हैं (prakashchandra → प्रकाशचंद्र)।
+WHOLE_WORD_CORRECTIONS = {"भरत"}
+
+
 def _build_correction_patterns():
     # सुधार केवल तब लागू होता है जब match के बाद कोई मात्रा
     # (ि, ी, ु, ...) न आ रही हो — क्योंकि मात्रा अंतिम व्यंजन को
     # अगले syllable से जोड़ देती है। इससे:
     #   - compound शब्द सही रहते हैं (prakashchandra → प्रकाशचंद्र)
     #   - मात्रा-युक्त नाम ख़राब नहीं होते (bharati → भरति, न कि भारति)
-    return [
-        (
-            re.compile(
+    patterns = []
+    for source, target in PHONETIC_CORRECTIONS:
+        if source in WHOLE_WORD_CORRECTIONS:
+            # v3.13.0 — पूरे शब्द पर ही (भरत → भारत, भरतपुर → भरतपुर)
+            regex = (
+                r"(?<![\u0900-\u097F])"
+                + re.escape(source)
+                + r"(?![\u0900-\u097F])"
+            )
+        else:
+            # पुराना नियम: मात्रा के ठीक पहले नहीं (compound में भी चले)
+            regex = (
                 re.escape(source)
                 + r"(?![\u0901\u0902\u0903\u093C\u093E-\u094C])"
-            ),
-            target,
-        )
-        for source, target in PHONETIC_CORRECTIONS
-    ]
+            )
+        patterns.append((re.compile(regex), target))
+    return patterns
 
 
 # ---------------------------------------------------------
@@ -538,6 +550,12 @@ def name_prefix_split(key):
     return None, ""
 
 
+# v3.13.1 — ALL-CAPS होने पर भी ये आम शब्द लिप्यंतरित ही हों
+ALL_CAPS_EXCEPTIONS = {
+    "IN", "OF", "TO", "BY", "OR", "AS", "AT", "ON", "NO", "IS", "IT",
+}
+
+
 def e2h_offline_transliterate_word(word):
     """Offline Roman Hindi/Urdu → Devanagari phonetic fallback।"""
 
@@ -545,6 +563,18 @@ def e2h_offline_transliterate_word(word):
 
     if not key:
         return word
+
+    # v3.13.0 — छोटे सब-कैपITAL संक्षेप (FIR, IPC, BNS, WP) जैसे हैं वैसे रहें।
+    # dictionary में मौजूद संक्षेप पहले ही अनुवाद हो चुके होते हैं।
+    # v3.13.1 — आम अंग्रेज़ी शब्द (IN, OF, TO...) इस नियम से बाहर।
+    stripped = word.strip()
+    if (
+        2 <= len(stripped) <= 4
+        and stripped.isalpha()
+        and stripped.isupper()
+        and stripped not in ALL_CAPS_EXCEPTIONS
+    ):
+        return stripped
 
     # v3.8.73 — आम नामों का शुरुआती अंश तय रूप में
     # (Rajkumar → राजकुमार, Rakesh → राकेश, Radhakrishna → राधाकृष्ण)
@@ -579,9 +609,10 @@ def e2h_offline_transliterate_word(word):
     consonants = {
         "chh": "छ", "ch": "च",
         "jh": "झ", "sh": "श",
-        "kh": "ख़", "gh": "ग़",
+        # v3.13.0 — डिफ़ॉल्ट ख/ग/फ (ख़/ग़/फ़ सिर्फ़ f/q/z के लिए)
+        "kh": "ख", "gh": "ग",
         "th": "थ", "dh": "ध",
-        "ph": "फ़", "bh": "भ",
+        "ph": "फ", "bh": "भ",
         "ng": "ङ", "ny": "न्य",
         "ksh": "क्ष", "tr": "त्र",
         "dr": "द्र", "kr": "क्र",
@@ -681,21 +712,20 @@ def e2h_offline_transliterate_word(word):
             if second:
                 candidate = first + second
 
+                # v3.13.0 — "chh"/"ndr"/"ntr" यहाँ कभी नहीं पहुँचते
+                # (पहले ही consonants/get_consonant खा जाता है)
                 cluster_map = {
-                    "chh": "छ",
                     "sh": "श",
                     "jh": "झ",
-                    "kh": "ख़",
-                    "gh": "ग़",
+                    "kh": "ख",
+                    "gh": "ग",
                     "th": "थ",
                     "dh": "ध",
-                    "ph": "फ़",
+                    "ph": "फ",
                     "bh": "भ",
                     "tr": "त्र",
                     "dr": "द्र",
                     "rg": "र्ग",
-                    "ndr": "न्द्र",
-                    "ntr": "न्त्र",
                     "mp": "म्प",
                     "mb": "म्ब",
                     "kr": "क्र",
@@ -972,7 +1002,6 @@ def translate(text):
     # जिन tokens को transliteration चाहिए, उनकी (index, word_part)
     # सूची पहले बना लें — ताकि सारे शब्द एक ही batch request में जा सकें।
     pending = []
-    direct_alnum = []
 
     for token in tokens:
         if token.isspace() or not token:
@@ -987,8 +1016,7 @@ def translate(text):
             continue
         # v3.8.42 — एक अक्षर + अंक (A10, B12): सीधे offline लिप्यांतरण
         if re.fullmatch(r"[A-Za-z]\d+", word_part):
-            direct_alnum.append(word_part)
-            continue
+            continue      # v3.13.1 — नीचे letter_code_to_hindi() संभालता है
         if any(ch.isdigit() for ch in word_part):
             continue
         if not re.search(r"[a-zA-Z]", word_part):

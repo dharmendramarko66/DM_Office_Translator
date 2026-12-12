@@ -17,6 +17,7 @@
 # =========================================================
 import os
 import re
+import unicodedata
 
 try:
     import dict_block
@@ -43,7 +44,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.11.1"
+    APP_VERSION = "3.13.2"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -264,6 +265,9 @@ def clear_google_failure_cooldown():
 # Hindi words के लिए उपयोग होगा।
 # ---------------------------------------------------------
 
+# v3.12.0 — flap अक्षरों का रोमन रूप यहीं तय है (बदलना आसान)
+FLAP_ROMAN = {"ड़": "d", "ढ़": "dh", "ड़": "d", "ढ़": "dh"}
+
 H2E_CONSONANTS = {
     "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
     "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
@@ -271,15 +275,22 @@ H2E_CONSONANTS = {
     "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
     "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
     "ज्ञ": "gy",   # v3.9.1 — ज्ञानेश्वर → Gyaneshwar
+    "क्ष": "ksh",  # v3.12.0 — दीक्षित → dikshit, अक्षय → akshay
+    "य़": "y",     # v3.12.0 — य़ (nukta) → y
+    "य़": "y",      # v3.12.0 — य़ का precomposed रूप
     "य": "y", "र": "r", "ल": "l", "व": "w",
     "श": "sh", "ष": "sh", "स": "s", "ह": "h",
-    "ड़": "d", "ढ़": "dh",
+    # v3.12.0 — flap (ड़/ढ़) का रोमन रूप अभी "d"/"dh" रखा है
+    # (लड़का → ladka, पढ़ना → padhna)। बदलना हो तो सिर्फ़ FLAP_ROMAN में
+    # "r"/"rh" कर दें — बाकी कोड बदलने की ज़रूरत नहीं।
+    "ड़": FLAP_ROMAN["ड़"], "ढ़": FLAP_ROMAN["ढ़"],
     "क़": "q", "ख़": "kh", "ग़": "gh", "ज़": "z",
-    "फ़": "f", "ड़": "d", "ढ़": "dh", "ऱ": "r",
+    "फ़": "f", "ड़": FLAP_ROMAN["ड़"], "ढ़": FLAP_ROMAN["ढ़"], "ऱ": "r",
 }
 
 H2E_VOWELS = {
-    "अ": "a", "आ": "aa", "इ": "i", "ई": "i",
+    # v3.12.0 — आ → a (आशा → asha, आनंद → anand)
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i",
     "उ": "u", "ऊ": "u", "ऋ": "ri",
     "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
     # v3.8.43 — ऑ (candra o), ऍ (candra e) आदि
@@ -343,6 +354,23 @@ def normalize_nukta(word):
     return "".join(out)
 
 
+ZERO_WIDTH_CHARS = ("\u200c", "\u200d")   # ZWNJ, ZWJ
+
+
+def normalize_text(text):
+    """v3.12.0 — पाठ को एक रूप में लाएँ: NFC, ZWNJ/ZWJ हटाएँ, nukta जोड़ें।
+
+    इससे `फ + ़` (दो codepoints) और `फ़` (एक codepoint) एक जैसे माने जाते हैं।
+    """
+    if not text:
+        return text
+
+    text = unicodedata.normalize("NFC", text)
+    for zero_width in ZERO_WIDTH_CHARS:
+        text = text.replace(zero_width, "")
+    return normalize_nukta(text)
+
+
 def _h2e_units(word):
     """शब्द को अक्षर-इकाइयों में तोड़ें: व्यंजन(+मात्रा/हलंत), स्वर, विशेष।"""
     units = []
@@ -355,9 +383,12 @@ def _h2e_units(word):
             i += 1
             continue
 
-        # v3.9.1 — ज + ् + ञ = ज्ञ (एक अक्षर, "gy")
-        if word.startswith("ज्ञ", i):
-            i += 3
+        # v3.9.1 / v3.12.1 — ज + ् + ञ = ज्ञ ("gy"), क + ् + ष = क्ष ("ksh")
+        cluster = next(
+            (c for c in ("ज्ञ", "क्ष") if word.startswith(c, i)), None
+        )
+        if cluster:
+            i += len(cluster)
             matra = None
             halant = False
             if i < len(word) and word[i] == H2E_HALANT:
@@ -366,7 +397,9 @@ def _h2e_units(word):
             elif i < len(word) and word[i] in H2E_MATRAS:
                 matra = word[i]
                 i += 1
-            units.append({"kind": "cons", "ch": "ज्ञ", "matra": matra, "halant": halant})
+            units.append(
+                {"kind": "cons", "ch": cluster, "matra": matra, "halant": halant}
+            )
             continue
 
         if ch in H2E_CONSONANTS:
@@ -459,7 +492,7 @@ def _h2e_transliterate_single(word):
       • व → v, पर संयुक्त व्यंजन में w (स्व → sw, विश्व → Vishw)
     """
 
-    units = _h2e_units(normalize_nukta(word))
+    units = _h2e_units(normalize_text(word))   # v3.12.1 — पूरा normalization
     parts = []
 
     for index, unit in enumerate(units):
@@ -483,7 +516,10 @@ def _h2e_transliterate_single(word):
             short = is_last or (
                 index + 1 < len(units)
                 and units[index + 1]["kind"] == "cons"
-                and units[index + 1]["halant"]
+                and (
+                    units[index + 1]["halant"]
+                    or units[index + 1]["ch"] in ("ज्ञ", "क्ष")   # v3.12.1 — conjunct
+                )
             )
             table = H2E_MATRAS_END if short else H2E_MATRAS
             parts.append(latin + table.get(unit["matra"], H2E_MATRAS[unit["matra"]]))
@@ -499,7 +535,9 @@ def _h2e_transliterate_single(word):
             # v3.8.44 — संयुक्त व्यंजन के बाद अंत का 'a' बना रहे:
             # पूर्ण → Purna, कृष्ण → Krishna (कमल → Kamal जैसा ही रहे)
             prev_unit = units[index - 1] if index > 0 else None
-            glide = unit["ch"] in ("व", "य", "र", "ल")
+            # v3.12.0 — य पर अंत का 'a' बना रहे: सत्य → satya, आदित्य → aditya
+            # (व/र/ल पर पुराना व्यवहार: विश्व → vishw)
+            glide = unit["ch"] in ("व", "र", "ल")
             if (
                 prev_unit
                 and prev_unit["kind"] == "cons"
@@ -530,8 +568,10 @@ def _h2e_transliterate_single(word):
     # आम नाम-सुधार
     value = value.replace("dharmendr", "dharmendra")
     value = value.replace("jitendr", "jitendra")
-    value = value.replace("dipak", "deepak")
-    value = value.replace("pradip", "pradeep")
+    # v3.12.0 — पूरे शब्द पर ही सुधार, बड़े शब्द के बीच नहीं
+    value = re.sub(r"\bdipak\b", "deepak", value)
+    value = re.sub(r"\bpradip\b", "pradeep", value)
+    value = re.sub(r"\bprdeep\b", "pradeep", value)   # v3.12.0 — प्रदीप
 
     return value
 
@@ -548,18 +588,14 @@ def h2e_offline_transliterate(text):
             result.append(piece)
             continue
 
-        match = re.match(
-            r"^([^\u0900-\u097F]*)([\u0900-\u097F]+)([^\u0900-\u097F]*)$",
+        # v3.11.3 — "खुशी-खुशी" जैसे टुकड़ों में देवनागरी के कई हिस्से हो सकते हैं;
+        # पहले सिर्फ़ एक ही हिस्सा मिलता था, इसलिए ऐसा शब्द ज्यों-का-त्यों रह जाता था।
+        converted = re.sub(
+            r"[\u0900-\u097F]+",
+            lambda m: h2e_offline_transliterate_word(m.group(0)),
             piece,
         )
-
-        if not match:
-            result.append(piece)
-            continue
-
-        prefix, hindi, suffix = match.groups()
-        converted = h2e_offline_transliterate_word(hindi)
-        result.append(prefix + converted + suffix)
+        result.append(converted)
 
     return "".join(result)
 
@@ -571,6 +607,26 @@ def h2e_offline_transliterate(text):
 # regex (longest-match-first alternation, Devanagari boundaries)
 # से सारे matches एक ही sweep में मिलते हैं।
 # ---------------------------------------------------------
+
+REVERSE_SAFE_PATTERN = re.compile(
+    r"^[A-Za-z][A-Za-z.'-]*(?: [A-Za-z][A-Za-z.'-]*){0,2}$"
+)
+
+
+def _safe_for_reverse(eng, hin):
+    """v3.12.0 — E2H entry को H2E में उलटना सुरक्षित है या नहीं।
+
+    नियम: अंग्रेज़ी पक्ष में अंक नहीं और 3 शब्द तक; हिन्दी पक्ष में सिर्फ़
+    देवनागरी + स्पेस। इससे "A10=ए10" जैसी कोड entries उलटी नहीं होतीं।
+    """
+    if not eng or not hin:
+        return False
+    if re.search(r"[0-9]", eng) or re.search(r"[0-9]", hin):
+        return False
+    if not re.fullmatch(r"[\u0900-\u097F ]+", hin):
+        return False
+    return bool(REVERSE_SAFE_PATTERN.match(eng))
+
 
 def _read_dictionary_file(path):
     entries = {}
@@ -584,7 +640,7 @@ def _read_dictionary_file(path):
                     continue
 
                 key, value = line.split("=", 1)
-                key = key.strip()
+                key = normalize_text(key.strip())   # v3.12.0 — nukta/ZWNJ एक जैसा
                 value = value.strip()
 
                 # v3.10.1 — खाली अर्थ (key=) = "हटाया हुआ"; इसे भी रखें
@@ -653,13 +709,18 @@ def load_dictionary(dict_dirs=None):
         e2h_path = os.path.join(dict_dir, E2H_DICT_FILENAME)
         if os.path.isfile(e2h_path):
             for eng, hin in _read_dictionary_file(e2h_path).items():
-                if hin not in dictionary:
+                # v3.12.3 — उलटी key भी normalized (eng="फ + ़" भी एक जैसा बने)
+                hin = normalize_text(hin)
+
+                # v3.12.0 — हर entry उलटी नहीं करते; सिर्फ़ साफ़/सुरक्षित entries
+                if _safe_for_reverse(eng, hin) and hin not in dictionary:
                     dictionary[hin] = eng
 
     # v3.9.9 — उपयोगकर्ता ने जिन शब्दों को हटाया है, वे system dictionary से भी न आएँ
     if dict_block is not None:
         for blocked in dict_block.blocked_keys("H2E"):
             dictionary.pop(blocked, None)
+            dictionary.pop(normalize_text(blocked), None)   # v3.12.1
 
     # v3.10.1 — खाली अर्थ वाली (हटाई गई) entries छोड़ दें
     dictionary = {key: value for key, value in dictionary.items() if value}
@@ -740,7 +801,7 @@ def translate(text):
                 "Google translation (offline में phonetic fallback)।"
             )
 
-    output = text
+    output = normalize_text(text)   # v3.12.1 — nukta/ZWNJ एक जैसा
 
     # 1. Dictionary pass — एक ही combined regex sweep।
     combined, dictionary = load_dictionary()
@@ -880,9 +941,14 @@ def translate(text):
     # segment → Google का अनुवाद; बाकी Hindi → offline phonetic
     # fallback; केवल spaces/punctuation → जस की तस।
     final_parts = []
+    keep_caps = set()      # v3.12.2 — नाम बड़े अक्षरों में रहें
 
     for index, (kind, value) in enumerate(segments):
         if kind == "dictionary":
+            # v3.12.4 — punctuation हटाकर नाम रखें, वरना "Dixit," match नहीं होगा
+            keep_caps.update(
+                word.strip(".,;:!?()[]\"'") for word in value.split()
+            )
             final_parts.append(value)
         elif index in online_results:
             # Online अनुवाद के साथ segment के original spaces
@@ -920,7 +986,7 @@ def translate(text):
     # बंद हो तो पहला अक्षर भी बड़ा नहीं होगा।
     if text_options is not None:
         result = text_options.apply_options(
-            result, lower_when_off=not skip_dictionary
+            result, lower_when_off=not skip_dictionary, keep_caps=keep_caps
         )
 
     return result

@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.11.1"
+    APP_VERSION = "3.13.2"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -1735,15 +1735,22 @@ class Dashboard(Gtk.Window):
         if not text or not unknown_words:
             return []
 
-        lowered = {word.strip().lower() for word in unknown_words if word and word.strip()}
-        spans = []
+        lowered = {
+            word.strip().lower() for word in unknown_words if word and word.strip()
+        }
+        if not lowered:
+            return []
 
-        for match in re.finditer(r"[^\s]+", text):
-            clean = match.group(0).strip(".,;:!?()[]\"'।").lower()
-            if clean and clean in lowered:
-                spans.append((match.start(), match.end()))
+        # v3.11.2 — "Khushi-Khushi" जैसे जुड़े रूपों में भी लाल रंग लगे
+        alternatives = "|".join(
+            re.escape(word) for word in sorted(lowered, key=len, reverse=True)
+        )
+        pattern = re.compile(
+            r"(?<![\w\u0900-\u097F])(" + alternatives + r")(?![\w\u0900-\u097F])",
+            re.IGNORECASE,
+        )
 
-        return spans
+        return [(match.start(), match.end()) for match in pattern.finditer(text)]
 
     def set_output_text(self, text, unknown_words=None):
         """आउटपुट लिखें; dictionary में न मिले शब्द लाल रंग में (v3.8.9)।"""
@@ -1917,8 +1924,8 @@ class Dashboard(Gtk.Window):
             text,
             capitalise=self.opt_cap.get_active(),
             spaces=self.opt_space.get_active(),
-            # v3.9.6 — ऑनलाइन मोड में Google का पाठ जैसा है वैसा रहे
-            lower_when_off=not os.path.exists(ONLINE_MARKER),
+            # v3.12.2 — अक्षर-आकार का फ़ैसला इंजन कर चुका; यहाँ दोबारा न गिराएँ
+            lower_when_off=False,
         )
 
     def on_copy(self, *_args):

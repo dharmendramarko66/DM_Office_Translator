@@ -39,6 +39,24 @@ DEB_PATH="$PROJECT_DIR/$DEB_NAME"
 POOL_DIR="$APT_DIR/pool/$COMPONENT/d/dm-office-tools"
 DIST_BIN="$APT_DIR/dists/$SUITE/$COMPONENT/binary-$ARCH"
 
+# v3.13.2 — अधूरी temp फ़ाइलें कभी न छूटें
+TEMP_FILES=()
+cleanup_temp() {
+    local f
+    for f in "${TEMP_FILES[@]:-}"; do
+        [ -n "$f" ] && rm -f "$f"
+    done
+}
+trap cleanup_temp EXIT INT TERM
+
+# temp फ़ाइल बनाकर उसका नाम echo करें (उसी directory में, ताकि mv atomic हो)
+make_temp() {
+    local target="$1" tmp
+    tmp="$(mktemp "${target}.tmp.XXXXXX")"
+    TEMP_FILES+=("$tmp")
+    printf '%s\n' "$tmp"
+}
+
 echo "========================================"
 echo " DM Office Translator — apt repo update"
 echo "========================================"
@@ -63,7 +81,10 @@ cp -f "$DEB_PATH" "$POOL_DIR/"
 echo "[OK] Copied: $POOL_DIR/$DEB_NAME"
 
 # पुरानी .deb files pool में रह सकती हैं — apt सबसे नई उठाता है।
-# पुरानी हटानी हों तो पहले pool से delete करके यह script दोबारा चलाएँ।
+# v3.13.2 — कुछ अपने आप नहीं हटाते; सिर्फ़ गिनती दिखाते हैं।
+POOL_COUNT="$(find "$POOL_DIR" -maxdepth 1 -name '*.deb' | wc -l)"
+echo "[INFO] pool में कुल .deb: $POOL_COUNT"
+echo "       पुरानी हटानी हों तो खुद हटाकर यह script दोबारा चलाएँ।"
 
 # ---------------------------------------------------------
 # 3. Regenerate Packages index
@@ -77,10 +98,25 @@ if ! command -v dpkg-scanpackages >/dev/null 2>&1; then
 fi
 
 cd "$PROJECT_DIR"
-dpkg-scanpackages --arch "$ARCH" "apt-repo/pool/$COMPONENT" \
-    > "$DIST_BIN/Packages" 2>/dev/null
 
-gzip -9 -c "$DIST_BIN/Packages" > "$DIST_BIN/Packages.gz"
+PACKAGES_TMP="$(make_temp "$DIST_BIN/Packages")"
+if ! dpkg-scanpackages --arch "$ARCH" "apt-repo/pool/$COMPONENT" > "$PACKAGES_TMP"; then
+    echo "[ERROR] dpkg-scanpackages विफल — पुराना index जैसा था वैसा ही रहेगा।"
+    exit 1
+fi
+
+if [ ! -s "$PACKAGES_TMP" ]; then
+    echo "[ERROR] Packages खाली बना — pool में कोई valid .deb नहीं मिला।"
+    echo "        पुराना index नहीं बदला गया।"
+    exit 1
+fi
+
+PACKAGES_GZ_TMP="$(make_temp "$DIST_BIN/Packages.gz")"
+gzip -9 -c "$PACKAGES_TMP" > "$PACKAGES_GZ_TMP"
+
+# दोनों एक साथ publish करें (हर mv atomic है)
+mv -f "$PACKAGES_TMP" "$DIST_BIN/Packages"
+mv -f "$PACKAGES_GZ_TMP" "$DIST_BIN/Packages.gz"
 
 echo "[OK] Regenerated: dists/$SUITE/$COMPONENT/binary-$ARCH/Packages(.gz)"
 
@@ -96,6 +132,8 @@ gen_hash() {
     printf '  %s %s %s\n' "$sum" "$size" "$3"
 }
 
+RELEASE_TMP="$(make_temp "$APT_DIR/dists/$SUITE/Release")"
+
 PACKAGES_REL="$COMPONENT/binary-$ARCH/Packages"
 PACKAGES_GZ_REL="$COMPONENT/binary-$ARCH/Packages.gz"
 
@@ -103,7 +141,7 @@ PACKAGES_GZ_REL="$COMPONENT/binary-$ARCH/Packages.gz"
     echo "Architectures: $ARCH"
     echo "Codename: $SUITE"
     echo "Components: $COMPONENT"
-    echo "Date: $(date -u '+%a, %d %b %Y %H:%M:%S +0000')"
+    echo "Date: $(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
     echo "Suite: $SUITE"
     echo "MD5Sum:"
     gen_hash md5sum    "$DIST_BIN/Packages"    "$PACKAGES_REL"
@@ -114,9 +152,19 @@ PACKAGES_GZ_REL="$COMPONENT/binary-$ARCH/Packages.gz"
     echo "SHA256:"
     gen_hash sha256sum "$DIST_BIN/Packages"    "$PACKAGES_REL"
     gen_hash sha256sum "$DIST_BIN/Packages.gz" "$PACKAGES_GZ_REL"
-} > "$APT_DIR/dists/$SUITE/Release"
+} > "$RELEASE_TMP"
+
+mv -f "$RELEASE_TMP" "$APT_DIR/dists/$SUITE/Release"
 
 echo "[OK] Regenerated: dists/$SUITE/Release"
+
+# v3.13.2 — पुरानी signature अब Release से मेल नहीं खाती
+for sig in "InRelease" "Release.gpg"; do
+    if [ -f "$APT_DIR/dists/$SUITE/$sig" ]; then
+        echo "[WARN] पुरानी signature अब मान्य नहीं: dists/$SUITE/$sig"
+    fi
+done
+echo "[WARN] Sign किए बिना push न करें — वरना apt update पर hash/NO_PUBKEY त्रुटि आएगी।"
 
 # ---------------------------------------------------------
 # 5. Signing instructions
@@ -134,10 +182,14 @@ GPG key से sign करें (script यह नहीं कर सकती
   cd apt-repo/dists/noble
 
   # InRelease (clearsigned):
-  gpg --default-key <KEY-ID> --clearsign -o InRelease Release
+  gpg --yes --default-key <KEY-ID> --clearsign -o InRelease Release
 
   # Release.gpg (detached signature):
-  gpg --default-key <KEY-ID> -abs -o Release.gpg Release
+  gpg --yes --default-key <KEY-ID> -abs -o Release.gpg Release
+
+  # key मिलान जाँचें (दोनों का fingerprint एक ही होना चाहिए):
+  gpg --show-keys --with-colons ../../dm-office-translator-apt-public.asc | awk -F: '/^fpr:/{print $10; exit}'
+  gpg --list-keys --with-colons <KEY-ID> | awk -F: '/^fpr:/{print $10; exit}' 
 
 फिर changes commit करके gh-pages branch पर push करें।
 Users को नया version तभी दिखेगा जब वे apt update चलाएँगे।

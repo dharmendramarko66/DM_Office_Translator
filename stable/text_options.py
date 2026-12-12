@@ -86,7 +86,22 @@ def auto_capitalise(text):
     return "\n".join(out)
 
 
-def apply_options(text, capitalise=None, spaces=None, lower_when_off=True):
+def _lower_but_keep(text, keep_caps):
+    """v3.12.2 — छोटे अक्षर करें, पर नाम (keep_caps) जैसे हैं वैसे रहें।"""
+    if not keep_caps:
+        return text.lower()
+
+    pieces = []
+    for token in text.split(" "):
+        core = token.strip(".,;:!?()[]\"'")
+        if core and core in keep_caps:
+            pieces.append(token)
+        else:
+            pieces.append(token.lower())
+    return " ".join(pieces)
+
+
+def apply_options(text, capitalise=None, spaces=None, lower_when_off=True, keep_caps=None):
     """दोनों विकल्प लागू करें (marker से, या दिए गए मान से)।
 
     v3.9.6 — कैपिटलाइजेशन बंद हो तो शब्द जान-बूझकर छोटे अक्षरों में लाए जाते हैं,
@@ -106,6 +121,6 @@ def apply_options(text, capitalise=None, spaces=None, lower_when_off=True):
     if capitalise:
         text = auto_capitalise(text)
     elif lower_when_off:
-        text = text.lower()
+        text = _lower_but_keep(text, keep_caps)
 
     return text
