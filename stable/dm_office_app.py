@@ -55,7 +55,7 @@ ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
 GITHUB_ISSUES_URL = GITHUB_URL + "/issues"
 
-PANEL_MIN_WIDTH = 440
+PANEL_MIN_WIDTH = 520   # v3.14.4 — इनपुट/रिज़ल्ट चौड़े, गैप यहीं भरे
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # आइकन खोजने के संभावित फोल्डर (ZIP पैक और सिस्टम पैकेज दोनों का समर्थन)
@@ -558,6 +558,21 @@ scrolledwindow.editor-frame {{
     border: 1px solid {c["input_border"]};
     border-radius: 10px;
 }}
+/* ---- v3.14.5 — कीबोर्ड से टैब करने पर फ़ोकस साफ़ दिखे ---- */
+button:focus,
+button:focus:hover,
+radiobutton:focus,
+switch:focus {{
+    box-shadow: 0 0 0 3px #1D4ED8 inset, 0 0 0 2px #1D4ED8;
+    border-color: #1D4ED8;
+}}
+
+button:focus label,
+radiobutton:focus label {{
+    font-weight: 700;
+    color: #1D4ED8;
+}}
+
 scrolledwindow.editor-frame:focus-within {{
     border: 1px solid {c["input_focus"]};
 }}
@@ -1314,7 +1329,8 @@ class Dashboard(Gtk.Window):
         area.pack_start(swap_btn, False, False, 0)
 
         area.pack_start(self.build_output_panel(), True, True, 0)
-        area.pack_start(self.build_dictionary_panel(), False, False, 0)
+        # v3.14.3 — Manager दाईं ओर सटा रहे, बीच में खाली जगह न बचे
+        area.pack_end(self.build_dictionary_panel(), False, False, 0)
         return area
 
     def build_input_panel(self):
@@ -1467,7 +1483,8 @@ class Dashboard(Gtk.Window):
 
     def build_dictionary_panel(self):
         card = self.card()
-        card.set_size_request(280, -1)
+        card.set_size_request(280, -1)   # v3.14.4 — पुरानी चौड़ाई (जैसी आपको ठीक लगी थी)
+        card.set_hexpand(False)
 
         card.pack_start(
             self.make_card_header(self.t("dict_title"), icon_name="dictionary", fallback_glyph="📖"),
