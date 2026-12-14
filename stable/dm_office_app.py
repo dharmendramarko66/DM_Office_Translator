@@ -265,17 +265,31 @@ def save_language(lang):
     return _write_setting("ui_language", lang)
 
 
-def detect_system_dark():
-    """v3.14.10 — सिस्टम की असली पसंद: पहले GNOME का color-scheme, फिर थीम का नाम।
+def gnome_interface_settings():
+    """v3.14.12 — Gio की सेटिंग्स सिर्फ़ तब लौटाएँ जब ज़रूरी key मौजूद हो।
 
-    ऐप खुद `gtk-theme-name` / `prefer-dark-theme` बदलता है, इसलिए उन्हीं से पूछना
-    गलत था — तब वह अपनी ही सेटिंग पढ़ता था।
+    गैर-मौजूद key पढ़ने पर GLib-GIO-ERROR प्रक्रिया को ही मार देता है (Python का
+    try/except उसे नहीं पकड़ सकता) — इसीलिए पहले schema से जाँच ज़रूरी है।
     """
     try:
         from gi.repository import Gio
 
-        source = Gio.Settings.new("org.gnome.desktop.interface")
-        scheme = (source.get_string("color-scheme") or "").strip().lower()
+        schema_source = Gio.SettingsSchemaSource.get_default()
+        schema = schema_source.lookup("org.gnome.desktop.interface", True)
+        if schema is None or not schema.has_key("color-scheme"):
+            return None
+        return Gio.Settings.new("org.gnome.desktop.interface")
+    except Exception:
+        return None
+
+
+def detect_system_dark():
+    """v3.14.12 — सिस्टम की असली पसंद: GNOME का color-scheme, वरना थीम का नाम।"""
+    try:
+        source = gnome_interface_settings()
+        scheme = ""
+        if source is not None:
+            scheme = (source.get_string("color-scheme") or "").strip().lower()
         if scheme == "prefer-dark":
             return True
         if scheme == "prefer-light":
@@ -1246,21 +1260,27 @@ class Dashboard(Gtk.Window):
         if self._system_watch is not None:
             return
         try:
-            from gi.repository import Gio
-
-            source = Gio.Settings.new("org.gnome.desktop.interface")
+            source = gnome_interface_settings()   # v3.14.12 — key की जाँच पहले
+            if source is None:
+                self._system_watch = None
+                return
             source.connect("changed::color-scheme", self._on_system_theme_changed)
-            source.connect("changed::gtk-theme-name", self._on_system_theme_changed)
             self._system_watch = source
         except Exception:
             self._system_watch = None
 
     def _on_system_theme_changed(self, *_args):
-        if getattr(self, "theme_mode", "light") != "system":
-            return
-        self._system_dark = detect_system_dark()
-        if self._system_dark != self.dark_mode:
-            self.set_dark_mode(self._system_dark, "system")
+        # v3.14.11 — विंडो तैयार होने से पहले कुछ न करें, वरना शुरुआत में ही गड़बड़ होती है
+        try:
+            if not self.get_realized():
+                return False
+            if getattr(self, "theme_mode", "light") != "system":
+                return False
+            self._system_dark = detect_system_dark()
+            if self._system_dark != self.dark_mode:
+                self.set_dark_mode(self._system_dark, "system")
+        except Exception:
+            pass
         return False
 
     def _detect_system_dark(self):
@@ -1314,7 +1334,11 @@ class Dashboard(Gtk.Window):
         else:
             save_theme("dark" if self.dark_mode else "light")
         self.apply_theme_css()
-        GLib.idle_add(self._rebuild_preserving_state)
+        try:
+            if self.get_realized():
+                GLib.idle_add(self._rebuild_preserving_state)
+        except Exception:
+            pass
 
     def _rebuild_preserving_state(self):
         try:
@@ -2741,6 +2765,12 @@ def acquire_single_instance():
         os.makedirs(USER_DATA_DIR, exist_ok=True)
         handle = io.open(APP_LOCK_FILE, "w")
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # v3.14.11 — PID लिखें, ताकि अटका हुआ lock पहचाना जा सके
+        try:
+            handle.write(str(os.getpid()))
+            handle.flush()
+        except OSError:
+            pass
         return handle
     except OSError as exc:
         if handle is not None:
@@ -2794,6 +2824,19 @@ def main():
 
     try:
         app = Dashboard()
+    except Exception as first_error:  # noqa: BLE001
+        # v3.14.11 — थीम/सिस्टम वाली गड़बड़ से ऐप बंद न हो: लाइट थीम पर एक बार और कोशिश
+        try:
+            save_theme("light")
+        except Exception:
+            pass
+        try:
+            app = Dashboard()
+        except Exception:  # noqa: BLE001
+            log_and_show_error(first_error)
+            sys.exit(1)
+
+    try:
         app.connect("destroy", Gtk.main_quit)
         app.show_all()
         app.refresh_placeholder()
