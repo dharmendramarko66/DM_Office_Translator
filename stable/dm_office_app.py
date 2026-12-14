@@ -294,9 +294,8 @@ def detect_system_dark():
             return True
         if scheme == "prefer-light":
             return False
-        theme = (source.get_string("gtk-theme-name") or "").strip().lower()
-        if theme:
-            return "dark" in theme
+        # v3.14.13 — यहाँ Gio से "gtk-theme-name" पढ़ना ही crash की जड़ था
+        # (यह key org.gnome.desktop.interface में नहीं होती)। अब सिर्फ़ GTK से पूछते हैं।
     except Exception:
         pass
 
