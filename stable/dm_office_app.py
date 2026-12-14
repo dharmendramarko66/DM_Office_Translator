@@ -265,9 +265,30 @@ def save_language(lang):
     return _write_setting("ui_language", lang)
 
 
+def detect_system_dark():
+    """v3.14.9 — सिस्टम (GNOME) की असली थीम देखें, अपनी नहीं।"""
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is None:
+            return False
+        theme = (settings.get_property("gtk-theme-name") or "").lower()
+        if "dark" in theme:
+            return True
+        # फ़ॉलबैक: GNOME का रंग-भेद (color-scheme prefer-dark)
+        try:
+            interface = settings.get_property("gtk-application-prefer-dark-theme")
+            if interface is not None:
+                return bool(interface)
+        except Exception:
+            pass
+        return False
+    except Exception:
+        return False
+
+
 def current_theme():
     val = _read_setting("ui_theme", "light").lower()
-    return val if val in ("light", "dark") else "light"
+    return val if val in ("light", "dark", "system") else "light"
 
 
 def save_theme(theme):
@@ -753,7 +774,13 @@ class Dashboard(Gtk.Window):
 
         self.direction = "E2H"
         self.lang = current_language()
-        self.dark_mode = current_theme() == "dark"
+
+        # v3.14.9 — सिस्टम की थीम अपनी CSS लगाने से पहले पढ़ लें
+        self.theme_mode = current_theme()
+        self._system_dark = detect_system_dark()
+        self.dark_mode = (
+            self._system_dark if self.theme_mode == "system" else self.theme_mode == "dark"
+        )
         self.font_size_key = current_font_size()
         self.dict_entries = {}
         self.managers = []
@@ -791,7 +818,8 @@ class Dashboard(Gtk.Window):
     def apply_theme_css(self):
         try:
             gtk_settings = Gtk.Settings.get_default()
-            if gtk_settings is not None:
+            # v3.14.9 — System मोड में GTK को छेड़ते नहीं, वरना सिस्टम की थीम पता नहीं चलती
+            if gtk_settings is not None and getattr(self, "theme_mode", "light") != "system":
                 gtk_settings.set_property("gtk-application-prefer-dark-theme", self.dark_mode)
                 gtk_settings.set_property("gtk-theme-name", "Adwaita")
         except Exception:
@@ -1191,17 +1219,11 @@ class Dashboard(Gtk.Window):
         self.retranslate_now()
 
     def _detect_system_dark(self):
-        """सिस्टम की थीम देखकर बताएँ कि डार्क चाहिए या नहीं (v3.14.8)।"""
-        try:
-            settings = Gtk.Settings.get_default()
-            if settings is None:
-                return False
-            theme = (settings.get_property("gtk-theme-name") or "").lower()
-            if "dark" in theme:
-                return True
-            return bool(settings.get_property("gtk-application-prefer-dark-theme"))
-        except Exception:
-            return False
+        """v3.14.9 — पहले याद रखा सिस्टम मान, वरना अभी पढ़ें।"""
+        value = getattr(self, "_system_dark", None)
+        if value is not None:
+            return bool(value)
+        return detect_system_dark()
 
     def _set_theme_from_popover(self, mode):
         """mode = "light" / "dark" / "system" (v3.14.8)।"""
@@ -1218,7 +1240,7 @@ class Dashboard(Gtk.Window):
         popover = getattr(self, "_settings_main_popover", None)
         if popover is not None:
             popover.popdown()
-        self.set_dark_mode(is_dark)
+        self.set_dark_mode(is_dark, mode)
 
     def _on_font_size_changed(self, combo):
         new_key = combo.get_active_id()
@@ -1233,9 +1255,15 @@ class Dashboard(Gtk.Window):
         if is_dark != self.dark_mode:
             self.set_dark_mode(is_dark)
 
-    def set_dark_mode(self, is_dark):
+    def set_dark_mode(self, is_dark, mode=None):
         self.dark_mode = bool(is_dark)
-        save_theme("dark" if self.dark_mode else "light")
+        if mode is not None:
+            self.theme_mode = mode
+        # v3.14.9 — "system" चुना हो तो वही सहेजें, वरना dark/light
+        if getattr(self, "theme_mode", "light") == "system":
+            save_theme("system")
+        else:
+            save_theme("dark" if self.dark_mode else "light")
         self.apply_theme_css()
         GLib.idle_add(self._rebuild_preserving_state)
 
