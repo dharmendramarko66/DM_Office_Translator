@@ -125,6 +125,14 @@ if [ -d "$PROJECT_DIR/icons" ]; then
     mkdir -p "$SCRIPT_DIR/usr/share/dm-office-tools/icons"
     # v3.14.0 — उप-फ़ोल्डर (png_white, png_dark, logo …) भी साथ जाएँ
     cp -a "$PROJECT_DIR/icons/." "$SCRIPT_DIR/usr/share/dm-office-tools/icons/"
+
+    # v3.14.1 — डेस्कटॉप लॉन्चर के लिए hicolor आइकन भी
+    mkdir -p "$SCRIPT_DIR/usr/share/icons/hicolor/128x128/apps" \
+             "$SCRIPT_DIR/usr/share/icons/hicolor/256x256/apps"
+    cp -f "$PROJECT_DIR/icons/logo/dm_logo_128.png" \
+        "$SCRIPT_DIR/usr/share/icons/hicolor/128x128/apps/dm-office-tools.png"
+    cp -f "$PROJECT_DIR/icons/logo/dm_logo_256.png" \
+        "$SCRIPT_DIR/usr/share/icons/hicolor/256x256/apps/dm-office-tools.png"
 fi
 
 echo "[1/4] Syncing dictionaries into packaging..."
