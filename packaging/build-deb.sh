@@ -123,7 +123,8 @@ if [ -d "$PROJECT_DIR/icons" ]; then
     # v3.8.78 — पुरानी icons न रह जाएँ
     rm -rf "$SCRIPT_DIR/usr/share/dm-office-tools/icons"
     mkdir -p "$SCRIPT_DIR/usr/share/dm-office-tools/icons"
-    cp -f "$PROJECT_DIR/icons/"*.png "$SCRIPT_DIR/usr/share/dm-office-tools/icons/"
+    # v3.14.0 — उप-फ़ोल्डर (png_white, png_dark, logo …) भी साथ जाएँ
+    cp -a "$PROJECT_DIR/icons/." "$SCRIPT_DIR/usr/share/dm-office-tools/icons/"
 fi
 
 echo "[1/4] Syncing dictionaries into packaging..."

@@ -16,10 +16,27 @@ APP_FILE = os.path.join(
 
 
 def dashboard_css():
-    source = io.open(APP_FILE, encoding="utf-8").read()
-    start = source.index('CSS = b"""')
-    end = source.index('"""', start + 10)
-    return source[start + len('CSS = b"""'):end]
+    """v3.14.0 — CSS अब build_css() से बनती है (दोनों थीम)।"""
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location("_app_css_probe", APP_FILE)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["_app_css_probe"] = module
+    try:
+        spec.loader.exec_module(module)
+    except ImportError as exc:            # GTK उपलब्ध न हो (headless CI)
+        import pytest
+
+        pytest.skip(f"GTK उपलब्ध नहीं: {exc}")
+
+    parts = []
+    for dark in (False, True):
+        css = module.build_css(dark=dark, font_px=19)
+        if isinstance(css, bytes):
+            css = css.decode("utf-8")
+        parts.append(css)
+    return "\n".join(parts)
 
 
 def test_no_multi_value_radius_or_padding():

@@ -523,6 +523,8 @@ NAME_PREFIXES = [
     ("rajendra", "राजेन्द्र"),
     ("rajesh", "राजेश"),
     ("rajiv", "राजीव"),
+    # v3.13.5 — "raj" prefix की वजह से Rajeev → राजईव बन रहा था
+    ("rajeev", "राजीव"),
     ("rajni", "राजनी"),
     ("rakesh", "राकेश"),
     ("radha", "राधा"),
@@ -582,7 +584,9 @@ def e2h_offline_transliterate_word(word):
     if prefix_hindi:
         if not rest:
             return prefix_hindi
-        return prefix_hindi + e2h_offline_transliterate_word(rest)
+        # v3.13.5 — बीच का space बना रहे (Rajeev Sharma → राजीव शर्मा)
+        lead = rest[: len(rest) - len(rest.lstrip())]
+        return prefix_hindi + lead + e2h_offline_transliterate_word(rest.strip())
 
     # v3.8.46 — प्रत्यय पहले देखें (Vikas → विकास, Rani → रानी)
     for suffix, hindi in E2H_SUFFIXES:

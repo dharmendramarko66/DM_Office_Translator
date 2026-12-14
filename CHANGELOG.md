@@ -1,3 +1,26 @@
+## [3.14.0] — 2026-12-14
+
+### Changed
+- **नया Dashboard UI:** कॉम्पैक्ट इंडिगो हेडर (लोगो, नाम/संस्करण बैज, Feedback · Settings · Help ·
+  Language और Dark Mode स्विच), पाँच मोड chips, कार्ड-शैली के पैनल और नीचे पाँच श्रेणी कार्ड।
+- **Settings पॉप-अप:** Auto-Detect, Auto Capitalisation, Remove Extra Spaces, Theme और Font Size —
+  सब एक जगह।
+- **Dark Mode:** पूरे ऐप के लिए, दोनों थीम के लिए अलग CSS।
+- **नया आइकन सेट:** `png_light` / `png_dark` / `png_categories` / `logo` के साथ; अब deb में
+  पूरी आइकन tree जाती है (`build-deb.sh` recursive copy)।
+
+### Fixed
+- बैनर अब **Feedback · Settings · Help · Language** — आपके कहे अनुसार।
+- पुरानी सुविधाएँ सुरक्षित: लाल अज्ञात शब्द, टाइप करते ही अनुवाद, Paste/Clear, Ctrl+C/Ctrl+V,
+  Dictionary Manager के तीन बटन और तीनों गिनतियाँ।
+
+## [3.13.5] — 2026-12-14
+
+### Fixed
+- **`Rajeev` → `राजईव` बन रहा था:** `NAME_PREFIXES` में `raj → राज` होने से `eev` अलग शब्द की तरह
+  लिखा जाता था (`राज` + `ईव`)। अब `rajeev → राजीव` सूची में है, इसलिए `Rajeev → राजीव`।
+- **Prefix के बाद space बचता है:** `Rajeev Sharma` अब `राजीव शरमा` (पहले जुड़कर एक शब्द बन रहा था)।
+
 ## [3.13.4] — 2026-12-14
 
 ### Fixed

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""DM Office Translator — Dashboard UI (v3.4.0).
+"""DM Office Translator — Modern Dashboard UI (v3.14.0).
 
-एक ही window में:
-  * ऊपर नीला header — नाम, संस्करण, न्यायालय
-  * मोड पट्टी — दिशा, Online mode, dictionary की स्थिति
-  * तीन panels — Input, Translation, Dictionary Manager (side panel)
-  * नीचे सुविधाओं की पट्टी, सुझाव, विकल्प और status bar (तारीख़-समय के साथ)
+एक ही आधुनिक window में:
+  * कॉम्पैक्ट इंडिगो header — लोगो, शीर्षक, नाम/संस्करण बैज, Feedback, Settings, Help, Language और Dark Mode स्विच
+  * आधुनिक सेगमेंटेड मोड पट्टी — दिशा, Online/Hybrid/Offline मोड और डिक्शनरी स्टेटस चिप
+  * तीन साफ कार्ड पैनल — Input Text, Translation/Result (बीच में गोल Swap बटन) और Dictionary Manager
+  * नीचे 5 सॉफ्ट पेस्टल डिक्शनरी कैटेगरी कार्ड और मिनिमल स्टेटस बार
+  * Settings पॉप-अप में Auto-Detect, Auto Capitalisation, Remove Extra Spaces, Theme और Font Size
 
 टर्मिनल में:  dm-office-tools
 """
@@ -29,7 +30,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango, PangoCairo  # noqa: 
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.13.4"
+    APP_VERSION = "3.14.0"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -43,89 +44,177 @@ except ImportError:  # pragma: no cover
 USER_DATA_DIR = os.path.expanduser("~/.dm_office_tools")
 DICT_DIR = os.path.join(USER_DATA_DIR, "dictionary")
 ONLINE_MARKER = os.path.join(USER_DATA_DIR, "transliteration_mode")
-# v3.8.52 — ऑफलाइन-ओनली मोड का marker (इंजन भी यही फ़ाइल देखते हैं)
 OFFLINE_ONLY_MARKER = os.path.join(USER_DATA_DIR, "offline_mode")
-# v3.8.55 — तीन स्पष्ट मोड
 DICT_ONLINE_MARKER = os.path.join(USER_DATA_DIR, "dict_online_mode")
-# v3.8.63 — इनपुट की भाषा अपने आप पहचानें (default चालू; बंद करने की फ़ाइल)
 AUTO_DETECT_OFF_MARKER = os.path.join(USER_DATA_DIR, "auto_detect_off")
+LANG_FILE = os.path.join(USER_DATA_DIR, "ui_language")
+THEME_FILE = os.path.join(USER_DATA_DIR, "ui_theme")
+FONT_SIZE_FILE = os.path.join(USER_DATA_DIR, "ui_font_size")
 
 ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
 GITHUB_ISSUES_URL = GITHUB_URL + "/issues"
 
-# v3.8.36 — बैनर के तीन गोल बटनों के चित्र (v3.8.39 — बदलना हो तो यहीं)
-ICON_PIXELS = 32
+PANEL_MIN_WIDTH = 440
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# v3.8.92 — इनपुट और परिणाम के खाने एक ही न्यूनतम चौड़ाई के रहें
-PANEL_MIN_WIDTH = 480
-ICON_DIRS = (
+# आइकन खोजने के संभावित फोल्डर (ZIP पैक और सिस्टम पैकेज दोनों का समर्थन)
+ICON_SEARCH_ROOTS = (
     "/usr/share/dm-office-tools/icons",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "icons"),
+    "/usr/share/dm-office-tools/DM_Office_Translator_Icons",
+    os.path.join(_BASE_DIR, "icons"),
+    os.path.join(_BASE_DIR, "DM_Office_Translator_Icons"),
+    os.path.join(_BASE_DIR, "..", "icons"),
+    os.path.join(_BASE_DIR, "..", "DM_Office_Translator_Icons"),
 )
 
+FONT_SIZE_MAP = {
+    "small": 16,
+    "medium": 19,
+    "large": 23,
+}
 
-def icon_path(name):
-    """आइकन की फ़ाइल ढूँढें (package में, वरना प्रोजेक्ट में)।"""
-    for folder in ICON_DIRS:
-        candidate = os.path.join(folder, f"{name}.png")
-        if os.path.exists(candidate):
-            return candidate
+
+def find_icon_file(name, variant="light"):
+    """आधुनिक आइकन पैक से SVG या PNG फ़ाइल ढूँढें।
+
+    variant: 'light', 'dark', 'white', 'category_light', 'category_dark', 'logo'
+    """
+    if variant == "logo":
+        candidates = (
+            "logo/dm_logo_128.png",
+            "logo/dm_logo_256.png",
+            "logo/dm_logo.svg",
+            "dm_logo_128.png",
+            "dm_logo.png",
+        )
+        for root in ICON_SEARCH_ROOTS:
+            for rel in candidates:
+                path = os.path.join(root, rel)
+                if os.path.exists(path):
+                    return path
+        if os.path.exists(ICON_PATH):
+            return ICON_PATH
+        return None
+
+    if variant in ("category_light", "category_dark"):
+        suffix = "dark" if variant == "category_dark" else "light"
+        rels = (
+            f"png_categories/{name}_{suffix}.png",
+            f"svg_categories/{name}_{suffix}.svg",
+            f"{name}_{suffix}.png",
+        )
+    else:
+        rels = (
+            f"png_{variant}/{name}.png",
+            f"svg_{variant}/{name}.svg",
+            f"{name}.png",
+            f"{name}.svg",
+        )
+
+    for root in ICON_SEARCH_ROOTS:
+        for rel in rels:
+            path = os.path.join(root, rel)
+            if os.path.exists(path):
+                return path
     return None
-LANG_FILE = os.path.join(USER_DATA_DIR, "ui_language")
+
+
+def load_icon_image(name, variant="light", size=18, fallback_glyph=""):
+    """आइकन फ़ाइल से Gtk.Image बनाएँ; फ़ाइल न मिले तो साफ टेक्स्ट आइकन लौटाएँ।"""
+    path = find_icon_file(name, variant=variant)
+    if path:
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+            img = Gtk.Image.new_from_pixbuf(pixbuf)
+            return img
+        except Exception:
+            pass
+    if fallback_glyph:
+        lbl = Gtk.Label(label=fallback_glyph)
+        return lbl
+    return None
+
 
 STRINGS = {
-    "app_sub": {"hi": "स्मार्ट अनुवाद — स्मार्ट गवर्नेंस के लिए",
-                "en": "Smart Translation for Smart Governance"},
-    "mode": {"hi": "अनुवाद की दिशा :", "en": "Translation Mode :"},
+    "app_sub": {
+        "hi": "स्मार्ट अनुवाद — स्मार्ट गवर्नेंस के लिए",
+        "en": "Smart Translation for Smart Governance",
+    },
+    "mode": {"hi": "अनुवाद मोड :", "en": "Translation Mode :"},
     "dir_e2h": {"hi": "English → Hindi", "en": "English → Hindi"},
     "dir_h2e": {"hi": "Hindi → English", "en": "Hindi → English"},
     "offline_only": {"hi": "ऑफलाइन-ओनली", "en": "Offline-only"},
     "mode_online": {"hi": "ऑनलाइन मोड", "en": "Online Mode"},
     "auto_detect": {"hi": "स्वतः भाषा पहचान", "en": "Auto-Detect"},
+    "auto_detect_sub": {
+        "hi": "इनपुट की भाषा अपने आप पहचानें",
+        "en": "Automatically detect input language",
+    },
     "mode_dict_online": {"hi": "डिस्कनरी + ऑनलाइन", "en": "Dictionary + Online"},
     "mode_dict_offline": {"hi": "डिस्कनरी + ऑफलाइन", "en": "Dictionary + Offline"},
-    "chip_ready": {"hi": "✔ Offline Dictionary Ready", "en": "✔ Offline Dictionary Ready"},
-    "chip_online": {"hi": "🌐 Online Mode", "en": "🌐 Online Mode"},
-    "input_title": {"hi": "Input Text / लिखें", "en": "Input Text"},
-    "output_title": {"hi": "Translation / अनुवाद परिणाम", "en": "Translation / Result"},
-    "translate": {"hi": "🔄 अनुवाद करें", "en": "🔄 Translate"},
-    "paste": {"hi": "📋 Paste", "en": "📋 Paste"},
-    "clear": {"hi": "⌨ Clear", "en": "⌨ Clear"},
-    "swap": {"hi": "🔁 Swap", "en": "🔁 Swap"},
-    "copy": {"hi": "⧉ कॉपी करें", "en": "⧉ Copy"},
-    "print": {"hi": "🖨 प्रिंट करें", "en": "🖨 Print"},
-    "save": {"hi": "⤓ सहेजें", "en": "⤓ Save"},
+    "chip_ready": {"hi": "✓ Offline Dictionary Ready", "en": "✓ Offline Dictionary Ready"},
+    "chip_online": {"hi": "● Online Mode Active", "en": "● Online Mode Active"},
+    "input_title": {"hi": "इनपुट पाठ (Input Text)", "en": "Input Text"},
+    "output_title": {"hi": "अनुवाद परिणाम (Result)", "en": "Translation / Result"},
+    "paste": {"hi": "Paste", "en": "Paste"},
+    "clear": {"hi": "Clear", "en": "Clear"},
+    "swap": {"hi": "Swap", "en": "Swap"},
+    "copy": {"hi": "कॉपी करें", "en": "Copy"},
+    "print": {"hi": "प्रिंट करें", "en": "Print"},
+    "save": {"hi": "सहेजें", "en": "Save"},
     "dict_title": {"hi": "Dictionary Manager", "en": "Dictionary Manager"},
-    "btn_new": {"hi": "➕ नया शब्द जोड़ें", "en": "➕ Add New Word"},
-    "btn_edit": {"hi": "✏️ शब्द सुधारें / खोजें और हटाएँ", "en": "✏️ Edit / Search / Delete"},
-    "btn_bulk_main": {"hi": "📋 एक साथ कई शब्द जोड़ें", "en": "📋 Add Many Words at Once"},
+    "btn_new": {"hi": "नया शब्द जोड़ें", "en": "Add New Word"},
+    "btn_edit": {"hi": "सुधारें / खोजें / हटाएँ", "en": "Edit / Search / Delete"},
+    "btn_bulk_main": {"hi": "एक साथ कई शब्द जोड़ें", "en": "Bulk Add Words"},
     "entries": {"hi": "कुल प्रविष्टियाँ", "en": "Total Entries"},
     "dict_e2h": {"hi": "अंग्रेज़ी-हिन्दी डिक्शनरी", "en": "English-Hindi Dictionary"},
     "dict_h2e": {"hi": "हिन्दी-अंग्रेज़ी डिक्शनरी", "en": "Hindi-English Dictionary"},
-    "tips_title": {"hi": "💡 त्वरित सुझाव", "en": "💡 Quick Tips"},
-    "tip1": {"hi": "तेज़ अनुवाद के लिए शब्दकोश का उपयोग करें।",
-             "en": "Use the dictionary for fast translation."},
-    "tip2": {"hi": "स्थानीय एवं सरकारी शब्दों के लिए हाइब्रिड डिक्शनरी देखें।",
-             "en": "Check the hybrid dictionary for local and official words."},
-    "tip3": {"hi": "गलती होने पर शब्द सुधारें और पुनः अनुवाद करें।",
-             "en": "If something is wrong, correct the word and translate again."},
-    "options_title": {"hi": "🚀 अतिरिक्त विकल्प", "en": "🚀 Extra Options"},
+    "tips_title": {"hi": "त्वरित सुझाव (Quick Tips)", "en": "Quick Tips"},
+    "tip1": {
+        "hi": "तेज़ अनुवाद के लिए शब्दकोश का उपयोग करें।",
+        "en": "Use the dictionary for fast translation.",
+    },
+    "tip2": {
+        "hi": "स्थानीय एवं सरकारी शब्दों के लिए हाइब्रिड डिक्शनरी देखें।",
+        "en": "Check the hybrid dictionary for local and official words.",
+    },
+    "tip3": {
+        "hi": "गलती होने पर शब्द सुधारें और पुनः अनुवाद करें।",
+        "en": "If something is wrong, correct the word and translate again.",
+    },
+    "settings_title": {"hi": "सेटिंग्स एवं विकल्प", "en": "Settings & Options"},
     "opt_cap": {"hi": "स्वतः कैपिटलाइजेशन", "en": "Auto Capitalisation"},
+    "opt_cap_sub": {
+        "hi": "वाक्य और शब्दों का पहला अक्षर बड़ा करें",
+        "en": "Capitalise sentence and word beginnings",
+    },
     "opt_space": {"hi": "अतिरिक्त स्पेस हटाएँ", "en": "Remove Extra Spaces"},
-    "usage_title": {"hi": "ℹ उचित उपयोग", "en": "ℹ Proper Use"},
+    "opt_space_sub": {
+        "hi": "अनावश्यक खाली स्थान साफ़ करें",
+        "en": "Strip redundant spacing automatically",
+    },
+    "theme_label": {"hi": "थीम (Theme)", "en": "Theme"},
+    "theme_light": {"hi": "Light", "en": "Light"},
+    "theme_dark": {"hi": "Dark", "en": "Dark"},
+    "font_size_label": {"hi": "फ़ॉन्ट आकार", "en": "Font Size"},
+    "font_small": {"hi": "छोटा (Small)", "en": "Small"},
+    "font_medium": {"hi": "मध्यम (Medium)", "en": "Medium"},
+    "font_large": {"hi": "बड़ा (Large)", "en": "Large"},
+    "done_close": {"hi": "बंद करें", "en": "Done / Close"},
+    "usage_title": {"hi": "उचित उपयोग (Proper Use)", "en": "Proper Use"},
     "usage_text": {
         "hi": "यह टूल विशेष रूप से निजी/शासकीय कार्यालयों में डेटा एंट्री के कार्य को "
               "सरल, सटीक और तेज़ बनाने के उद्देश्य से विकसित किया गया है।",
         "en": "This tool is developed to make data-entry work in private and government "
               "offices simple, accurate and fast.",
     },
-    "exit": {"hi": "⏻ बंद करें", "en": "⏻ Exit"},
-    "ready": {"hi": "● तैयार…", "en": "● Ready…"},
-    "language": {"hi": "🌐 भाषा", "en": "🌐 Language"},
-    "btn_help": {"hi": "सुझाव", "en": "Feedback"},
-    "btn_about": {"hi": "जानकारी", "en": "About"},
+    "ready": {"hi": "तैयार…", "en": "Ready…"},
+    "btn_feedback": {"hi": "सुझाव", "en": "Feedback"},
+    "btn_settings": {"hi": "सेटिंग्स", "en": "Settings"},
+    "btn_help": {"hi": "सहायता", "en": "Help"},
     "btn_language": {"hi": "भाषा", "en": "Language"},
+    "btn_dark": {"hi": "डार्क मोड", "en": "Dark Mode"},
     "office_default": {
         "hi": "निजी / सरकारी कार्यालय",
         "en": "Private / Government Office",
@@ -134,44 +223,19 @@ STRINGS = {
         "hi": "यहाँ अंग्रेज़ी या हिन्दी में कोई भी पाठ लिखें…",
         "en": "Type any text here in English or Hindi…",
     },
-    "about": {"hi": "ℹ जानकारी", "en": "ℹ About"},
-    "help": {"hi": "❓ सहायता", "en": "❓ Help"},
     "feat1": {"hi": "हाइब्रिड डिक्शनरी", "en": "Hybrid Dictionary"},
-    "feat1s": {"hi": "(≈ 5000 शब्द)", "en": "(≈ 5000 words)"},
+    "feat1s": {"hi": "~5,000 शब्द", "en": "~5,000 words"},
     "feat2": {"hi": "जिला / तहसील / थाना", "en": "District / Tehsil / Thana"},
     "feat2s": {"hi": "विशेष शब्दावली", "en": "Special vocabulary"},
     "feat3": {"hi": "कार्यालयीन शब्दावली", "en": "Office Vocabulary"},
-    "feat3s": {"hi": "(Court, Revenue etc.)", "en": "(Court, Revenue etc.)"},
-    "feat4": {"hi": "नाम, पद एवं पदनाम", "en": "Names and Designations"},
-    "feat4s": {"hi": "(Officer / Rank)", "en": "(Officer / Rank)"},
+    "feat3s": {"hi": "Court, Revenue etc.", "en": "Court, Revenue etc."},
+    "feat4": {"hi": "नाम, पद एवं पदनाम", "en": "Names & Designations"},
+    "feat4s": {"hi": "Officer / Rank", "en": "Officer / Rank"},
     "feat5": {"hi": "स्थानीय शब्द", "en": "Local Words"},
-    "feat5s": {"hi": "(स्थानीय शब्द)", "en": "(local words)"},
+    "feat5s": {"hi": "क्षेत्रीय शब्दावली", "en": "Regional vocabulary"},
 }
 
 
-def current_language():
-    try:
-        with io.open(LANG_FILE, encoding="utf-8") as fh:
-            value = fh.read().strip().lower()
-        if value in ("hi", "en"):
-            return value
-    except OSError:
-        pass
-    return "hi"
-
-
-def save_language(lang):
-    try:
-        os.makedirs(USER_DATA_DIR, exist_ok=True)
-        with io.open(LANG_FILE, "w", encoding="utf-8") as fh:
-            fh.write(lang)
-        return True
-    except OSError:
-        return False
-# v3.8.21 — कार्यालय और उपयोगकर्ता का नाम अब कोड में नहीं;
-# चाहें तो इन दो फ़ाइलों में लिखें:
-#   ~/.dm_office_tools/office_name
-#   ~/.dm_office_tools/user_name
 def _read_setting(filename, default=""):
     try:
         with io.open(os.path.join(USER_DATA_DIR, filename), encoding="utf-8") as fh:
@@ -181,250 +245,450 @@ def _read_setting(filename, default=""):
         return default
 
 
+def _write_setting(filename, value):
+    try:
+        os.makedirs(USER_DATA_DIR, exist_ok=True)
+        with io.open(os.path.join(USER_DATA_DIR, filename), "w", encoding="utf-8") as fh:
+            fh.write(str(value))
+        return True
+    except OSError:
+        return False
+
+
+def current_language():
+    val = _read_setting("ui_language", "hi").lower()
+    return val if val in ("hi", "en") else "hi"
+
+
+def save_language(lang):
+    return _write_setting("ui_language", lang)
+
+
+def current_theme():
+    val = _read_setting("ui_theme", "light").lower()
+    return val if val in ("light", "dark") else "light"
+
+
+def save_theme(theme):
+    return _write_setting("ui_theme", theme)
+
+
+def current_font_size():
+    val = _read_setting("ui_font_size", "medium").lower()
+    return val if val in FONT_SIZE_MAP else "medium"
+
+
+def save_font_size(size_key):
+    return _write_setting("ui_font_size", size_key)
+
+
 OFFICE_NAME = _read_setting("office_name")
-# नाम पहले जैसा — यह नहीं बदलना था (v3.8.23)
 USER_DISPLAY_NAME = _read_setting("user_name", "Dharmendra Marko")
 MAX_CHARS = 5000
 
-CSS = b"""
-/* DM Office Translator - Modern Professional Theme */
-window {
-    background-color: #f3f6fb;
-    color: #172b4d;
-    font-family: "Noto Sans", "Noto Sans Devanagari", sans-serif;
+
+def build_css(dark=False, font_px=19):
+    """आधुनिक Light और Dark थीम के लिए GTK 3.0 CSS बनाएँ।"""
+    if not dark:
+        c = {
+            "win_bg": "#F1F5F9",
+            "text": "#1E293B",
+            "muted": "#64748B",
+            "header_bg": "linear-gradient(90deg, #162252, #1E2E6E)",
+            "header_border": "#263882",
+            "header_pill_bg": "rgba(255, 255, 255, 0.10)",
+            "header_pill_border": "rgba(255, 255, 255, 0.22)",
+            "header_hover": "rgba(255, 255, 255, 0.14)",
+            "card_bg": "#FFFFFF",
+            "card_border": "#E2E8F0",
+            "subcard_bg": "#F8FAFC",
+            "input_bg": "#FFFFFF",
+            "input_border": "#CBD5E1",
+            "input_focus": "#3B82F6",
+            "seg_bg": "#F1F5F9",
+            "seg_border": "#CBD5E1",
+            "seg_text": "#334155",
+            "seg_active_bg": "#1E2E6E",
+            "seg_active_text": "#FFFFFF",
+            "btn_bg": "#FFFFFF",
+            "btn_text": "#1E293B",
+            "btn_border": "#CBD5E1",
+            "btn_hover": "#F1F5F9",
+            "btn_primary_bg": "#1E2E6E",
+            "btn_primary_hover": "#2B3F8F",
+            "btn_primary_text": "#FFFFFF",
+            "swap_bg": "#FFFFFF",
+            "swap_border": "#93C5FD",
+            "swap_text": "#1D4ED8",
+            "swap_hover": "#EFF6FF",
+            "chip_ok_bg": "#ECFDF5",
+            "chip_ok_text": "#047857",
+            "chip_ok_border": "#A7F3D0",
+            "chip_warn_bg": "#FFFBEB",
+            "chip_warn_text": "#B45309",
+            "chip_warn_border": "#FDE68A",
+            "footer_bg": "#0F172A",
+            "footer_text": "#CBD5E1",
+            "popover_bg": "#FFFFFF",
+            "popover_border": "#CBD5E1",
+            "divider": "#E2E8F0",
+            "cat_title": "#0F172A",
+            "cat_sub": "#64748B",
+        }
+    else:
+        c = {
+            "win_bg": "#0F172A",
+            "text": "#F1F5F9",
+            "muted": "#94A3B8",
+            "header_bg": "linear-gradient(90deg, #0B1120, #172554)",
+            "header_border": "#1E293B",
+            "header_pill_bg": "rgba(255, 255, 255, 0.08)",
+            "header_pill_border": "rgba(148, 163, 184, 0.28)",
+            "header_hover": "rgba(255, 255, 255, 0.12)",
+            "card_bg": "#1E293B",
+            "card_border": "#334155",
+            "subcard_bg": "#162032",
+            "input_bg": "#162032",
+            "input_border": "#334155",
+            "input_focus": "#3B82F6",
+            "seg_bg": "#162032",
+            "seg_border": "#334155",
+            "seg_text": "#CBD5E1",
+            "seg_active_bg": "#2563EB",
+            "seg_active_text": "#FFFFFF",
+            "btn_bg": "#1E293B",
+            "btn_text": "#E2E8F0",
+            "btn_border": "#475569",
+            "btn_hover": "#283548",
+            "btn_primary_bg": "#2563EB",
+            "btn_primary_hover": "#3B82F6",
+            "btn_primary_text": "#FFFFFF",
+            "swap_bg": "#1E293B",
+            "swap_border": "#3B82F6",
+            "swap_text": "#60A5FA",
+            "swap_hover": "#283548",
+            "chip_ok_bg": "#064E3B",
+            "chip_ok_text": "#6EE7B7",
+            "chip_ok_border": "#047857",
+            "chip_warn_bg": "#451A03",
+            "chip_warn_text": "#FCD34D",
+            "chip_warn_border": "#B45309",
+            "footer_bg": "#090E1A",
+            "footer_text": "#94A3B8",
+            "popover_bg": "#1E293B",
+            "popover_border": "#475569",
+            "divider": "#334155",
+            "cat_title": "#F1F5F9",
+            "cat_sub": "#94A3B8",
+        }
+
+    css = f"""
+window {{
+    background-color: {c["win_bg"]};
+    color: {c["text"]};
+    font-family: "Inter", "Noto Sans", "Noto Sans Devanagari", sans-serif;
     font-size: 14px;
-}
+}}
 
-.banner {
-    background-image: linear-gradient(110deg, #082f75, #0b469b 58%, #123f83);
-    border: 1px solid #1b58a5;
-    border-radius: 15px;
-    padding: 15px;
-}
-.banner-title { color: #ffffff; font-size: 25px; font-weight: bold; }
-.banner-sub { color: #d8e7ff; font-size: 15px; font-style: italic; }
-.banner-info { color: #d8e7ff; font-size: 12px; }
-.banner-name { color: #ffffff; font-size: 17px; font-weight: bold; }
-.logo-dm { color: #ffd166; font-size: 42px; font-weight: bold; }
-.logo-rest { color: #ffffff; font-size: 42px; font-weight: bold; }
-.glossy-label { color: #ffffff; font-size: 13px; font-weight: bold; }
-
-button.icon-plain {
+/* ---- Top Header Banner ---- */
+.banner {{
+    background-image: {c["header_bg"]};
+    border-bottom: 1px solid {c["header_border"]};
+    padding: 10px 18px;
+}}
+.logo-dm {{
+    color: #FDE047;
+    font-size: 24px;
+    font-weight: 800;
+}}
+.logo-rest {{
+    color: #FFFFFF;
+    font-size: 24px;
+    font-weight: 700;
+}}
+.banner-sub {{
+    color: #93C5FD;
+    font-size: 12px;
+}}
+.user-pill {{
+    background-color: {c["header_pill_bg"]};
+    border: 1px solid {c["header_pill_border"]};
+    border-radius: 18px;
+    padding: 5px 14px;
+}}
+.user-pill-label {{
+    color: #E2E8F0;
+    font-size: 12px;
+    font-weight: 600;
+}}
+button.header-action {{
     background-image: none;
     background-color: transparent;
-    border: none;
-    box-shadow: none;
-    padding: 0;
-    min-width: 36px;
-    min-height: 36px;
-}
-button.icon-plain:hover { background-color: rgba(255, 255, 255, 0.14); border-radius: 18px; }
-.vline { background-color: #75a9ed; }
-.swap-icon { color: #12479f; font-size: 26px; font-weight: bold; }
-
-.tri-saffron { background-color: #ff9933; }
-.tri-white { background-color: #ffffff; }
-.tri-green { background-color: #138808; }
-
-button {
-    border-radius: 9px;
-    padding: 10px;
-    font-size: 15px;
-    transition: none;
-}
-button:focus { outline-color: #76a9ed; }
-button.soft {
-    background-image: linear-gradient(180deg, #ffffff, #edf3fc);
-    color: #18365f;
-    border: 1px solid #c8d7eb;
-    border-radius: 9px;
-}
-button.soft:hover {
-    background-image: linear-gradient(180deg, #f3f8ff, #dfeafa);
-    border-color: #8fb4e5;
-}
-button.primary {
-    background-image: linear-gradient(180deg, #27a968, #117447);
-    color: #ffffff;
-    font-weight: bold;
-    border: 1px solid #0d6b40;
-    border-radius: 10px;
-}
-button.primary:hover { background-image: linear-gradient(180deg, #31bd79, #168653); }
-button.blue {
-    background-image: linear-gradient(180deg, #2785d3, #104b9e);
-    color: #ffffff; font-weight: bold; border: 1px solid #0b3d91;
-}
-button.blue:hover { background-image: linear-gradient(180deg, #3999e5, #165bb4); }
-button.purple {
-    background-image: linear-gradient(180deg, #9272ca, #624494);
-    color: #ffffff; font-weight: bold; border: 1px solid #4a235a;
-}
-button.purple:hover { background-image: linear-gradient(180deg, #a184d8, #7352a7); }
-button.exit {
-    background-image: linear-gradient(180deg, #27a968, #117447);
-    color: #ffffff; font-weight: bold; border: 1px solid #0d6b40;
-}
-button.exit:hover { background-image: linear-gradient(180deg, #31bd79, #168653); }
-
-button.circle {
-    background-image: linear-gradient(180deg, #1d67b7, #10438f);
-    color: #ffffff; border: 1px solid #70a9e8;
-    border-radius: 22px; padding: 0; min-width: 43px; min-height: 43px;
-    font-size: 15px; font-weight: bold;
-}
-button.circle:hover { background-image: linear-gradient(180deg, #287bd0, #1556a6); }
-button.grad-glossy {
-    background-image: linear-gradient(180deg, #2788dc, #0c4a9a);
-    color: #ffffff; border: 1px solid #78b7f1;
-    border-radius: 23px; padding: 0; min-width: 47px; min-height: 47px;
-    font-size: 18px; font-weight: bold;
-}
-button.grad-glossy:hover { background-image: linear-gradient(180deg, #3999e8, #1559ad); }
-
-button.grad-glossy-green {
-    background-image: linear-gradient(180deg, #2fa96a, #10673f);
-    color: #ffffff; border: 1px solid #6fd39b;
-    border-radius: 23px; padding: 0; min-width: 47px; min-height: 47px;
-    font-size: 18px; font-weight: bold;
-}
-button.grad-glossy-green:hover { background-image: linear-gradient(180deg, #3bbc7b, #12794a); }
-button.grad-glossy-purple {
-    background-image: linear-gradient(180deg, #7a5cc4, #432f7a);
-    color: #ffffff; border: 1px solid #a98fe0;
-    border-radius: 23px; padding: 0; min-width: 47px; min-height: 47px;
-    font-size: 15px; font-weight: bold;
-}
-button.grad-glossy-purple:hover { background-image: linear-gradient(180deg, #8c6dd6, #4f388c); }
-button.winbtn {
-    background-image: none; background-color: #164b91;
-    color: #ffffff; border: 1px solid #6b9bd2;
-    border-radius: 7px; padding: 1px; min-width: 26px; min-height: 22px;
-    font-size: 12px; font-weight: bold;
-}
-button.winbtn:hover { background-image: none; background-color: #bd3c45; }
-button.grad-blue {
-    background-image: linear-gradient(180deg, #318bd4, #104b9e);
-    color: #ffffff; border: 1px solid #0b3d91; border-radius: 10px; padding: 7px;
-}
-button.grad-purple {
-    background-image: linear-gradient(180deg, #9674ce, #60418f);
-    color: #ffffff; border: 1px solid #4a235a; border-radius: 10px; padding: 7px;
-}
-button.grad-green {
-    background-image: linear-gradient(180deg, #2eb875, #116d43);
-    color: #ffffff; border: 1px solid #0f5b36; border-radius: 10px; padding: 7px;
-}
-
-.card {
-    background-color: #ffffff;
-    border: 1px solid #d5e0ef;
-    border-radius: 13px;
-}
-.panel-head-blue {
-    background-image: linear-gradient(90deg, #0b3d91, #1556a8);
-    border-radius: 11px;
-    padding: 9px;
-}
-.panel-head-green {
-    background-image: linear-gradient(90deg, #08734b, #15915d);
-    border-radius: 11px;
-    padding: 9px;
-}
-.panel-head { color: #ffffff; font-size: 19px; font-weight: bold; }
-.panel-body { padding: 9px; }
-
-textview {
-    background-color: #ffffff;
-    /* v3.9.2 - fixed dark text colour, so dark GTK themes cannot make it white-on-white */
-    color: #172b4d;
-    border: 1px solid #d6dfeb;
-    border-radius: 10px;
-    padding: 8px;
-    font-size: 19px;
-}
-/* v3.8.10 - colour kept out of CSS so text tags win */
-textview text { background-color: #ffffff; }
-textview:focus { border: 1px solid #6b9fe0; }
-entry {
-    background-color: #ffffff;
-    color: #1c2d45;
-    border: 1px solid #ccd8e8;
+    color: #E2E8F0;
+    border: 1px solid transparent;
     border-radius: 8px;
-    padding: 8px;
+    padding: 4px 10px;
+    box-shadow: none;
+}}
+button.header-action:hover {{
+    background-color: {c["header_hover"]};
+    border-color: {c["header_pill_border"]};
+}}
+.header-action-label {{
+    color: #E2E8F0;
+    font-size: 11px;
+    font-weight: 500;
+}}
+button.winbtn {{
+    background-image: none;
+    background-color: transparent;
+    color: #CBD5E1;
+    border: none;
+    border-radius: 6px;
+    padding: 2px 8px;
+    min-width: 26px;
+    min-height: 24px;
+    font-size: 12px;
+    font-weight: bold;
+    box-shadow: none;
+}}
+button.winbtn:hover {{
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+}}
+button.winbtn-close:hover {{
+    background-color: #DC2626;
+    color: #FFFFFF;
+}}
+
+/* ---- Mode Toolbar ---- */
+.mode-bar {{
+    background-color: {c["card_bg"]};
+    border: 1px solid {c["card_border"]};
+    border-radius: 12px;
+    padding: 8px 14px;
+}}
+.mode-title {{
+    color: {c["text"]};
+    font-size: 13px;
+    font-weight: 700;
+}}
+.seg-group {{
+    background-color: {c["seg_bg"]};
+    border: 1px solid {c["seg_border"]};
+    border-radius: 9px;
+    padding: 3px;
+}}
+radiobutton.seg-btn {{
+    background-image: none;
+    background-color: transparent;
+    color: {c["seg_text"]};
+    border: none;
+    border-radius: 7px;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: none;
+}}
+radiobutton.seg-btn:hover {{
+    background-color: {c["btn_hover"]};
+}}
+radiobutton.seg-btn:checked {{
+    background-color: {c["seg_active_bg"]};
+    color: {c["seg_active_text"]};
+    font-weight: 700;
+}}
+.chip-ok {{
+    background-color: {c["chip_ok_bg"]};
+    color: {c["chip_ok_text"]};
+    border: 1px solid {c["chip_ok_border"]};
+    border-radius: 16px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 700;
+}}
+.chip-warn {{
+    background-color: {c["chip_warn_bg"]};
+    color: {c["chip_warn_text"]};
+    border: 1px solid {c["chip_warn_border"]};
+    border-radius: 16px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 700;
+}}
+
+/* ---- Clean Cards ---- */
+.card {{
+    background-color: {c["card_bg"]};
+    border: 1px solid {c["card_border"]};
+    border-radius: 14px;
+}}
+.card-header {{
+    padding: 12px 16px 8px 16px;
+}}
+.card-title {{
+    color: {c["text"]};
     font-size: 15px;
-}
-entry:focus { border: 1px solid #4f8fd7; }
-
-.chip-ok {
-    background-color: #e6f7ed; color: #116b43;
-    border: 1px solid #a9dfbf; border-radius: 12px;
-    padding: 8px; font-size: 13px; font-weight: bold;
-}
-.chip-warn {
-    background-color: #fff4e5; color: #a35b00;
-    border: 1px solid #ffd8a8; border-radius: 12px;
-    padding: 8px; font-size: 13px; font-weight: bold;
-}
-
-.feature {
-    background-color: #f8fafd; border: 1px solid #dbe3ec;
-    border-radius: 11px; padding: 9px;
-}
-.feature-label { font-size: 14px; font-weight: bold; color: #14324f; }
-.feature-sub { font-size: 12px; color: #65758b; }
-.feature-1 { background-color: #f2edff; border: 1px solid #d8c9fa; border-radius: 11px; padding: 9px; }
-.feature-2 { background-color: #e7f8f2; border: 1px solid #b8e6d5; border-radius: 11px; padding: 9px; }
-.feature-3 { background-color: #fff3e7; border: 1px solid #f4d5b4; border-radius: 11px; padding: 9px; }
-.feature-4 { background-color: #edf4ff; border: 1px solid #c5daf8; border-radius: 11px; padding: 9px; }
-.feature-5 { background-color: #fff0f1; border: 1px solid #f3c8ce; border-radius: 11px; padding: 9px; }
-
-.bottom-head {
-    background-image: linear-gradient(90deg, #0b3d91, #1556a8);
+    font-weight: 700;
+}}
+.card-divider {{
+    background-color: {c["divider"]};
+    min-height: 1px;
+}}
+.subcard {{
+    background-color: {c["subcard_bg"]};
+    border: 1px solid {c["card_border"]};
     border-radius: 10px;
-    padding: 9px;
-}
-.bottom-head-label { color: #ffffff; font-size: 16px; font-weight: bold; }
-.placeholder-text { color: #9aa7b8; font-size: 15px; }
-.section { font-size: 16px; font-weight: bold; color: #14324f; }
-.hint { font-size: 14px; color: #4a5b70; }
-.total-strong { font-size: 14px; font-weight: bold; color: #172b4d; }
-.footer {
-    background-image: linear-gradient(90deg, #082f75, #104b9e);
-    border: 1px solid #1a559e;
-    border-radius: 11px;
-    padding: 10px;
-}
-.footer-label { color: #ffffff; font-size: 14px; }
+    padding: 12px;
+}}
+
+/* ---- TextViews ---- */
+textview {{
+    background-color: {c["input_bg"]};
+    color: {c["text"]};
+    border-radius: 10px;
+    font-size: {font_px}px;
+}}
+textview text {{
+    background-color: {c["input_bg"]};
+    color: {c["text"]};
+}}
+scrolledwindow.editor-frame {{
+    background-color: {c["input_bg"]};
+    border: 1px solid {c["input_border"]};
+    border-radius: 10px;
+}}
+scrolledwindow.editor-frame:focus-within {{
+    border: 1px solid {c["input_focus"]};
+}}
+.counter-label {{
+    color: {c["muted"]};
+    font-size: 12px;
+}}
+.placeholder-text {{
+    color: {c["muted"]};
+    font-size: 15px;
+}}
+
+/* ---- Modern Flat Buttons ---- */
+button.outline-btn {{
+    background-image: none;
+    background-color: {c["btn_bg"]};
+    color: {c["btn_text"]};
+    border: 1px solid {c["btn_border"]};
+    border-radius: 9px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none;
+}}
+button.outline-btn:hover {{
+    background-color: {c["btn_hover"]};
+    border-color: {c["input_focus"]};
+}}
+button.primary-btn {{
+    background-image: none;
+    background-color: {c["btn_primary_bg"]};
+    color: {c["btn_primary_text"]};
+    border: 1px solid {c["btn_primary_bg"]};
+    border-radius: 9px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: none;
+}}
+button.primary-btn:hover {{
+    background-color: {c["btn_primary_hover"]};
+    border-color: {c["btn_primary_hover"]};
+}}
+button.swap-circle {{
+    background-image: none;
+    background-color: {c["swap_bg"]};
+    color: {c["swap_text"]};
+    border: 2px solid {c["swap_border"]};
+    border-radius: 22px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    font-size: 18px;
+    font-weight: bold;
+    box-shadow: none;
+}}
+button.swap-circle:hover {{
+    background-color: {c["swap_hover"]};
+}}
+
+/* ---- Dictionary Stats ---- */
+.stat-label {{
+    color: {c["muted"]};
+    font-size: 13px;
+}}
+.stat-value {{
+    color: {c["text"]};
+    font-size: 13px;
+    font-weight: 700;
+}}
+.stat-total-label {{
+    color: {c["text"]};
+    font-size: 13px;
+    font-weight: 700;
+}}
+.stat-total-value {{
+    color: {c["text"]};
+    font-size: 14px;
+    font-weight: 800;
+}}
+
+/* ---- Bottom Category Strip ---- */
+.cat-card {{
+    background-color: {c["card_bg"]};
+    border: 1px solid {c["card_border"]};
+    border-radius: 12px;
+    padding: 10px 12px;
+}}
+.cat-title {{
+    color: {c["cat_title"]};
+    font-size: 13px;
+    font-weight: 700;
+}}
+.cat-sub {{
+    color: {c["cat_sub"]};
+    font-size: 11px;
+}}
+
+/* ---- Popover (Settings & Language) ---- */
+popover {{
+    background-color: {c["popover_bg"]};
+    color: {c["text"]};
+    border: 1px solid {c["popover_border"]};
+    border-radius: 14px;
+}}
+.popover-title {{
+    color: {c["text"]};
+    font-size: 15px;
+    font-weight: 700;
+}}
+.setting-title {{
+    color: {c["text"]};
+    font-size: 13px;
+    font-weight: 600;
+}}
+.setting-sub {{
+    color: {c["muted"]};
+    font-size: 11px;
+}}
+
+/* ---- Footer Status Bar ---- */
+.footer {{
+    background-color: {c["footer_bg"]};
+    padding: 7px 16px;
+}}
+.footer-label {{
+    color: {c["footer_text"]};
+    font-size: 12px;
+}}
 """
-
-
-class TricolourCurve(Gtk.DrawingArea):
-    """दाईं ओर नीचे से मुड़ता हुआ तिरंगा — Cairo से खींचा गया (v3.8.0)।"""
-
-    def __init__(self):
-        super().__init__()
-        self.set_size_request(230, 54)
-        self.connect("draw", self.on_draw)
-
-    def on_draw(self, widget, cr):
-        width = widget.get_allocated_width()
-        height = widget.get_allocated_height()
-
-        bands = (
-            ((1.00, 0.60, 0.20), 0.00),   # केसरिया
-            ((1.00, 1.00, 1.00), 0.19),   # सफ़ेद
-            ((0.07, 0.53, 0.03), 0.38),   # हरा
-        )
-
-        for (red, green, blue), offset in bands:
-            cr.set_source_rgb(red, green, blue)
-            cr.set_line_width(max(6.0, height * 0.17))
-            radius = width * (0.95 - offset)
-            cr.arc(0, height * 1.25, radius, -0.60, -0.02)
-            cr.stroke()
-
-        return False
+    return css.encode("utf-8")
 
 
 class Dashboard(Gtk.Window):
@@ -432,19 +696,6 @@ class Dashboard(Gtk.Window):
     def __init__(self):
         super().__init__(title="DM Office Translator")
 
-        # v3.9.4 — ऐप हमेशा लाइट रंग-योजना में चले। डार्क थीम में GTK पाठ का रंग
-        # सफ़ेद कर देता था, जिससे सफ़ेद पृष्ठभूमि पर अक्षर छिप जाते थे।
-        try:
-            gtk_settings = Gtk.Settings.get_default()
-            if gtk_settings is not None:
-                # v3.9.5 — कुछ थीम सिर्फ़ डार्क रूप में आती हैं, इसलिए थीम का नाम भी लाइट रखें
-                gtk_settings.set_property("gtk-application-prefer-dark-theme", False)
-                gtk_settings.set_property("gtk-theme-name", "Adwaita")
-        except Exception:
-            pass
-
-        # v3.8.25 — Dock में अलग आइकन न दिखे; यही नाम .desktop की
-        # StartupWMClass से मिलता है।
         try:
             GLib.set_prgname("dm-office-tools")
             GLib.set_application_name("DM Office Translator")
@@ -454,170 +705,212 @@ class Dashboard(Gtk.Window):
             self.set_wmclass("dm-office-tools", "dm-office-tools")
         except Exception:
             pass
-        # v3.8.24 — स्क्रीन से बड़ी window न खुले, वरना किनारे कट जाते हैं
+
         try:
             screen = Gdk.Screen.get_default()
             screen_width = screen.get_width() if screen else 1360
-            screen_height = screen.get_height() if screen else 920
+            screen_height = screen.get_height() if screen else 860
         except Exception:
-            screen_width, screen_height = 1360, 920
+            screen_width, screen_height = 1360, 860
 
         self.set_default_size(
             min(1360, int(screen_width * 0.94)),
-            min(920, int(screen_height * 0.90)),
+            min(860, int(screen_height * 0.90)),
         )
         self.set_position(Gtk.WindowPosition.CENTER)
-
-        # v3.8.0 — सिस्टम का title bar हटाकर अपने बटन बैनर में
         self.set_decorated(False)
 
-        # v3.8.10 — Ctrl+C / Ctrl+V पूरी App में (key-press handler से)
         self.add_events(Gdk.EventMask.KEY_PRESS_MASK)
         self.connect("key-press-event", self.on_window_key_press)
 
-        if os.path.exists(ICON_PATH):
+        logo_file = find_icon_file("logo", variant="logo")
+        if logo_file and os.path.exists(logo_file):
             try:
-                self.set_icon_from_file(ICON_PATH)
+                self.set_icon_from_file(logo_file)
             except Exception:
                 pass
 
         self.direction = "E2H"
         self.lang = current_language()
+        self.dark_mode = current_theme() == "dark"
+        self.font_size_key = current_font_size()
         self.dict_entries = {}
         self.managers = []
+        self._css_provider = None
+        self._last_unknown_words = []
+
+        # विकल्पों की स्थिति (Settings पॉप-अप बंद होने पर भी उपलब्ध रहे)
+        self._auto_detect_state = not os.path.exists(AUTO_DETECT_OFF_MARKER)
+        self._opt_cap_state = text_options.capitalise_enabled() if text_options else True
+        self._opt_space_state = text_options.spaces_enabled() if text_options else True
 
         os.makedirs(DICT_DIR, exist_ok=True)
 
-        self.apply_css()
+        self.apply_theme_css()
         self.build_ui()
         self.refresh_online_state()
         self.tick_clock()
 
-        # v3.8.26 — dictionary गिनती बाद में; window पहले खुले
         GLib.idle_add(self._deferred_startup)
-
         GLib.timeout_add_seconds(30, self.tick_clock)
 
     # ------------------------------------------------------------
-    # helpers
+    # Theme & helpers
     # ------------------------------------------------------------
     def t(self, key):
-        """अनुवादित UI पाठ (hi/en)।"""
         entry = STRINGS.get(key, {})
         return entry.get(self.lang, entry.get("hi", key))
 
-    def apply_css(self):
-        """CSS त्रुटि हो तो भी App खुलना चाहिए (v3.4.1)।"""
-        for css in (CSS, b"window { background-color: #eef2f7; }"):
-            provider = Gtk.CssProvider()
+    def icon_variant(self):
+        return "dark" if self.dark_mode else "light"
+
+    def text_foreground_hex(self):
+        return "#F1F5F9" if self.dark_mode else "#1E293B"
+
+    def apply_theme_css(self):
+        try:
+            gtk_settings = Gtk.Settings.get_default()
+            if gtk_settings is not None:
+                gtk_settings.set_property("gtk-application-prefer-dark-theme", self.dark_mode)
+                gtk_settings.set_property("gtk-theme-name", "Adwaita")
+        except Exception:
+            pass
+
+        screen = Gdk.Screen.get_default()
+        if self._css_provider is not None and screen is not None:
             try:
-                provider.load_from_data(css)
+                Gtk.StyleContext.remove_provider_for_screen(screen, self._css_provider)
             except Exception:
-                continue
-            try:
+                pass
+
+        font_px = FONT_SIZE_MAP.get(self.font_size_key, 19)
+        css_bytes = build_css(dark=self.dark_mode, font_px=font_px)
+
+        provider = Gtk.CssProvider()
+        try:
+            provider.load_from_data(css_bytes)
+            if screen is not None:
                 Gtk.StyleContext.add_provider_for_screen(
-                    Gdk.Screen.get_default(), provider,
-                    Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+                    screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
                 )
-                return
-            except Exception:
-                continue
+            self._css_provider = provider
+        except Exception:
+            pass
 
     def card(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         box.get_style_context().add_class("card")
         return box
 
-    def button(self, text, callback, css_class="soft"):
-        button = Gtk.Button(label=text)
-        button.get_style_context().add_class(css_class)
-        button.connect("clicked", callback)
-        return button
+    def icon_button(self, text, callback, icon_name=None, css_class="outline-btn",
+                    icon_var=None, fallback_glyph=""):
+        """आधुनिक फ्लैट बटन (बाएँ आइकन + टेक्स्ट)।"""
+        btn = Gtk.Button()
+        btn.get_style_context().add_class(css_class)
+        btn.connect("clicked", callback)
 
-    def header_bar(self, text, css_class="panel-head-blue", extra=None):
+        content = Gtk.Box(spacing=7)
+        content.set_halign(Gtk.Align.CENTER)
+        content.set_valign(Gtk.Align.CENTER)
+
+        if icon_name:
+            variant = icon_var or ("white" if css_class == "primary-btn" else self.icon_variant())
+            img = load_icon_image(icon_name, variant=variant, size=16, fallback_glyph=fallback_glyph)
+            if img is not None:
+                content.pack_start(img, False, False, 0)
+
+        lbl = Gtk.Label(label=text)
+        content.pack_start(lbl, False, False, 0)
+        btn.add(content)
+        return btn
+
+    def make_card_header(self, title_text, icon_name=None, fallback_glyph=""):
+        """बिना मोटी रंगीन पट्टी वाला साफ कार्ड हेडर + पतली विभाजक रेखा।"""
+        wrapper = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+
         bar = Gtk.Box(spacing=8)
-        bar.get_style_context().add_class(css_class)
-        label = Gtk.Label()
-        # v3.6.0 — रंगीन पट्टी पर सफ़ेद मोटा पाठ, तभी साफ़ दिखता है।
-        label.set_markup(
-            f"<span size='large' weight='bold' foreground='#ffffff'>{text}</span>"
-        )
-        label.set_xalign(0)
-        bar.pack_start(label, True, True, 0)
-        if extra is not None:
-            bar.pack_end(extra, False, False, 0)
-        return bar
+        bar.get_style_context().add_class("card-header")
+
+        if icon_name:
+            img = load_icon_image(icon_name, variant=self.icon_variant(), size=18,
+                                  fallback_glyph=fallback_glyph)
+            if img is not None:
+                bar.pack_start(img, False, False, 0)
+
+        lbl = Gtk.Label(label=title_text)
+        lbl.set_xalign(0)
+        lbl.get_style_context().add_class("card-title")
+        bar.pack_start(lbl, True, True, 0)
+
+        divider = Gtk.Box()
+        divider.get_style_context().add_class("card-divider")
+        divider.set_size_request(-1, 1)
+
+        wrapper.pack_start(bar, False, False, 0)
+        wrapper.pack_start(divider, False, False, 0)
+        return wrapper
 
     # ------------------------------------------------------------
-    # UI
+    # UI Build
     # ------------------------------------------------------------
     def build_ui(self):
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        outer.set_border_width(10)
-        self.add(outer)
-        self.outer = outer
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(root)
+        self.outer = root
 
-        outer.pack_start(self.build_banner(), False, False, 0)
-        outer.pack_start(self.build_mode_bar(), False, False, 0)
-        outer.pack_start(self.build_main_area(), True, True, 0)
-        outer.pack_start(self.build_feature_strip(), False, False, 0)
-        outer.pack_start(self.build_bottom_row(), False, False, 0)
-        outer.pack_start(self.build_footer(), False, False, 0)
+        # 1. Top Compact Indigo Header (Full-bleed)
+        root.pack_start(self.build_banner(), False, False, 0)
+
+        # 2. Main Padded Workspace
+        workspace = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        workspace.set_border_width(14)
+        workspace.pack_start(self.build_mode_bar(), False, False, 0)
+        workspace.pack_start(self.build_main_area(), True, True, 0)
+        workspace.pack_start(self.build_feature_strip(), False, False, 0)
+        root.pack_start(workspace, True, True, 0)
+
+        # 3. Minimalist Bottom Status Bar (Full-bleed)
+        root.pack_start(self.build_footer(), False, False, 0)
 
     # ---------------- banner ----------------
     def build_banner(self):
-        """बैनर — चित्र जैसा: लोगो + रेखा + बड़ा शीर्षक, नाम/संस्करण, और
-        दाईं ओर ऊपर विंडो बटन, उनके नीचे गोल बटन।"""
-        wrapper = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-
-        banner = Gtk.Box(spacing=16)
+        banner = Gtk.Box(spacing=14)
         banner.get_style_context().add_class("banner")
 
-        # v3.8.18 — पूरे बैनर (और उसके लेबल) पर पकड़कर window खींची जा सके
         drag_area = Gtk.EventBox()
         drag_area.set_visible_window(False)
         drag_area.add(banner)
         drag_area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         drag_area.connect("button-press-event", self.on_banner_press)
 
-        # ---------- 1) लोगो ----------
-        logo = None
-        if os.path.exists(ICON_PATH):
+        # 1) Logo
+        logo_widget = None
+        logo_file = find_icon_file("logo", variant="logo")
+        if logo_file:
             try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                    ICON_PATH, 74, 74, True
-                )
-                logo = Gtk.Image.new_from_pixbuf(pixbuf)
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(logo_file, 46, 46, True)
+                logo_widget = Gtk.Image.new_from_pixbuf(pixbuf)
             except Exception:
-                logo = None
+                logo_widget = None
+        if logo_widget is None:
+            logo_widget = Gtk.Label(label="DM")
+            logo_widget.get_style_context().add_class("logo-dm")
+        logo_widget.set_valign(Gtk.Align.CENTER)
+        banner.pack_start(logo_widget, False, False, 0)
 
-        if logo is None:
-            logo = Gtk.Label(label="DM")
-            logo.get_style_context().add_class("logo-dm")
-
-        logo.set_valign(Gtk.Align.CENTER)
-        banner.pack_start(logo, False, False, 0)
-
-        # ---------- 2) खड़ी रेखा ----------
-        line = Gtk.Box()
-        line.get_style_context().add_class("vline")
-        line.set_size_request(2, 70)
-        line.set_valign(Gtk.Align.CENTER)
-        banner.pack_start(line, False, False, 0)
-
-        # ---------- 3) बड़ा शीर्षक ----------
-        title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        # 2) Title & Subtitle
+        title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         title_box.set_valign(Gtk.Align.CENTER)
 
-        logo_row = Gtk.Box(spacing=10)
-        dm_label = Gtk.Label(label="DM")
-        dm_label.get_style_context().add_class("logo-dm")
-        rest_label = Gtk.Label(label="Office Translator")
-        rest_label.get_style_context().add_class("logo-rest")
-        logo_row.pack_start(dm_label, False, False, 0)
-        logo_row.pack_start(rest_label, False, False, 0)
+        logo_row = Gtk.Box(spacing=6)
+        dm_lbl = Gtk.Label(label="DM")
+        dm_lbl.get_style_context().add_class("logo-dm")
+        rest_lbl = Gtk.Label(label="Office Translator")
+        rest_lbl.get_style_context().add_class("logo-rest")
+        logo_row.pack_start(dm_lbl, False, False, 0)
+        logo_row.pack_start(rest_lbl, False, False, 0)
 
-        subtitle = Gtk.Label(label="Smart Translation for Smart Governance")
+        subtitle = Gtk.Label(label=self.t("app_sub"))
         subtitle.set_xalign(0)
         subtitle.get_style_context().add_class("banner-sub")
 
@@ -625,74 +918,302 @@ class Dashboard(Gtk.Window):
         title_box.pack_start(subtitle, False, False, 0)
         banner.pack_start(title_box, True, True, 0)
 
-        # ---------- 4) नाम + संस्करण ----------
-        who = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        who.set_valign(Gtk.Align.END)   # v3.8.25 — नाम नीचे की ओर
-        name = Gtk.Label(label=USER_DISPLAY_NAME or " ")
-        name.set_xalign(0)
-        name.get_style_context().add_class("banner-name")
+        # 3) Right-side controls (User Pill + Monochrome Icons + Dark Mode Switch + Window Buttons)
+        right_group = Gtk.Box(spacing=10)
+        right_group.set_valign(Gtk.Align.CENTER)
 
-        version = Gtk.Label()
-        version.set_xalign(0)
-        version.set_markup(
-            f"<span size='small' color='#cfe0ff'>Version : {APP_VERSION}"
-            f" | {datetime.date.today().strftime('%d-%m-%Y')}</span>"
+        # User & Version Pill
+        pill = Gtk.Box(spacing=6)
+        pill.get_style_context().add_class("user-pill")
+        pill.set_valign(Gtk.Align.CENTER)
+        user_ico = load_icon_image("user", variant="white", size=14, fallback_glyph="👤")
+        if user_ico is not None:
+            pill.pack_start(user_ico, False, False, 0)
+        pill_lbl = Gtk.Label(label=f"{USER_DISPLAY_NAME}  •  v{APP_VERSION}")
+        pill_lbl.get_style_context().add_class("user-pill-label")
+        pill.pack_start(pill_lbl, False, False, 0)
+        right_group.pack_start(pill, False, False, 0)
+
+        # Action Icon Buttons
+        right_group.pack_start(
+            self._header_icon_btn("feedback", self.t("btn_feedback"), self.on_help_feedback, "💬"),
+            False, False, 0,
         )
-        who.pack_start(name, False, False, 0)
-        who.pack_start(version, False, False, 0)
-
-        # ---------- 5) दाईं ओर: ऊपर विंडो बटन, नीचे गोल बटन ----------
-        right_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        right_col.set_valign(Gtk.Align.CENTER)
-
-        win_row = Gtk.Box(spacing=4)
-        win_row.pack_end(self.win_button("✕", self.on_close), False, False, 0)
-        win_row.pack_end(self.win_button("❐", self.on_maximise), False, False, 0)
-        win_row.pack_end(self.win_button("—", self.on_minimise), False, False, 0)
-        right_col.pack_start(win_row, False, False, 0)
-
-        circles = Gtk.Box(spacing=2)
-        circles.set_halign(Gtk.Align.END)
-        # v3.8.82 — तीनों बटन बराबर चौड़ाई के, इसलिए नामों के बीच की दूरी भी बराबर
-        circles.set_homogeneous(True)
-        circles.pack_start(
-            self.glossy_button(
-                "?", self.t("btn_help"), self.on_help,
-                "grad-glossy", image_name="feedback",
-            ), False, False, 0
+        self.btn_settings = self._header_icon_btn(
+            "settings", self.t("btn_settings"), self.on_settings_popover, "⚙"
         )
-        circles.pack_start(
-            self.glossy_button("ℹ", self.t("btn_about"), self.on_about,
-                               "grad-glossy-green", image_name="about"), False, False, 0
+        right_group.pack_start(self.btn_settings, False, False, 0)
+        right_group.pack_start(
+            self._header_icon_btn("help", self.t("btn_help"), self.on_help_dialog, "?"),
+            False, False, 0,
         )
-        circles.pack_start(
-            self.glossy_button("Aअ", self.t("btn_language"), self.on_language_popover,
-                               "grad-glossy-purple", image_name="language"), False, False, 0
+        right_group.pack_start(
+            self._header_icon_btn("language", self.t("btn_language"), self.on_language_popover, "🌐"),
+            False, False, 0,
         )
-        right_col.pack_start(circles, False, False, 0)
 
-        banner.pack_end(right_col, False, False, 0)
-        # v3.8.24 — नाम बटनों के ठीक बाईं ओर (केंद्र में नहीं)
-        banner.pack_end(who, False, False, 0)
+        # Dark Mode Switch
+        dm_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        dm_box.set_valign(Gtk.Align.CENTER)
+        self.dark_switch = Gtk.Switch()
+        self.dark_switch.set_active(self.dark_mode)
+        self.dark_switch.set_valign(Gtk.Align.CENTER)
+        self.dark_switch.set_halign(Gtk.Align.CENTER)
+        self.dark_switch.connect("notify::active", self.on_dark_switch_toggled)
+        dm_lbl = Gtk.Label(label=self.t("btn_dark"))
+        dm_lbl.get_style_context().add_class("header-action-label")
+        dm_box.pack_start(self.dark_switch, False, False, 0)
+        dm_box.pack_start(dm_lbl, False, False, 0)
+        right_group.pack_start(dm_box, False, False, 0)
 
-        # ---------- 6) तिरंगा कर्व ----------
-        curve = TricolourCurve()
-        curve.set_valign(Gtk.Align.END)
-        banner.pack_end(curve, False, False, 0)
+        # Window Control Buttons
+        win_box = Gtk.Box(spacing=2)
+        win_box.set_valign(Gtk.Align.START)
+        win_box.set_margin_start(6)
+        win_box.pack_start(self.win_button("—", self.on_minimise), False, False, 0)
+        win_box.pack_start(self.win_button("❐", self.on_maximise), False, False, 0)
+        win_box.pack_start(self.win_button("✕", self.on_close, close_btn=True), False, False, 0)
+        right_group.pack_start(win_box, False, False, 0)
 
-        wrapper.pack_start(drag_area, False, False, 0)
-        return wrapper
+        banner.pack_end(right_group, False, False, 0)
+        return drag_area
 
-    # ---------------- settings popover (भाषा + Online mode) ----------------
+    def _header_icon_btn(self, icon_name, label_text, callback, fallback_glyph=""):
+        btn = Gtk.Button()
+        btn.get_style_context().add_class("header-action")
+        btn.set_tooltip_text(label_text)
+        btn.connect("clicked", callback)
+
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        vbox.set_halign(Gtk.Align.CENTER)
+        img = load_icon_image(icon_name, variant="white", size=19, fallback_glyph=fallback_glyph)
+        if img is not None:
+            vbox.pack_start(img, False, False, 0)
+        lbl = Gtk.Label(label=label_text)
+        lbl.get_style_context().add_class("header-action-label")
+        vbox.pack_start(lbl, False, False, 0)
+        btn.add(vbox)
+        return btn
+
+    def win_button(self, glyph, callback, close_btn=False):
+        button = Gtk.Button(label=glyph)
+        button.get_style_context().add_class("winbtn")
+        if close_btn:
+            button.get_style_context().add_class("winbtn-close")
+        button.set_relief(Gtk.ReliefStyle.NONE)
+        button.connect("clicked", callback)
+        return button
+
+    # ---------------- Settings Popover (Auto-Detect, Auto-Cap, Spaces, Theme, Font) ----------------
+    def on_settings_popover(self, widget):
+        popover = Gtk.Popover.new(widget)
+        self._settings_main_popover = popover
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_border_width(16)
+        box.set_size_request(340, -1)
+
+        # Header Row
+        head = Gtk.Box(spacing=8)
+        ico = load_icon_image("settings", variant=self.icon_variant(), size=18, fallback_glyph="⚙")
+        if ico is not None:
+            head.pack_start(ico, False, False, 0)
+        title = Gtk.Label(label=self.t("settings_title"))
+        title.set_xalign(0)
+        title.get_style_context().add_class("popover-title")
+        head.pack_start(title, True, True, 0)
+        box.pack_start(head, False, False, 0)
+
+        div1 = Gtk.Box()
+        div1.get_style_context().add_class("card-divider")
+        div1.set_size_request(-1, 1)
+        box.pack_start(div1, False, False, 0)
+
+        # Toggle 1: Auto-Detect
+        box.pack_start(
+            self._setting_switch_row(
+                self.t("auto_detect"),
+                self.t("auto_detect_sub"),
+                self.auto_detect_enabled(),
+                self._on_popover_auto_detect,
+            ),
+            False, False, 0,
+        )
+
+        # Toggle 2: Auto Capitalisation
+        box.pack_start(
+            self._setting_switch_row(
+                self.t("opt_cap"),
+                self.t("opt_cap_sub"),
+                self._opt_cap_state,
+                self._on_popover_cap,
+            ),
+            False, False, 0,
+        )
+
+        # Toggle 3: Remove Extra Spaces
+        box.pack_start(
+            self._setting_switch_row(
+                self.t("opt_space"),
+                self.t("opt_space_sub"),
+                self._opt_space_state,
+                self._on_popover_space,
+            ),
+            False, False, 0,
+        )
+
+        div2 = Gtk.Box()
+        div2.get_style_context().add_class("card-divider")
+        div2.set_size_request(-1, 1)
+        box.pack_start(div2, False, False, 0)
+
+        # Theme Selector Row (Light / Dark)
+        theme_row = Gtk.Box(spacing=10)
+        t_lbl = Gtk.Label(label=self.t("theme_label"))
+        t_lbl.set_xalign(0)
+        t_lbl.get_style_context().add_class("setting-title")
+        theme_row.pack_start(t_lbl, True, True, 0)
+
+        t_seg = Gtk.Box(spacing=2)
+        t_seg.get_style_context().add_class("seg-group")
+        rb_light = Gtk.RadioButton.new_with_label_from_widget(None, self.t("theme_light"))
+        rb_dark = Gtk.RadioButton.new_with_label_from_widget(rb_light, self.t("theme_dark"))
+        for rb in (rb_light, rb_dark):
+            rb.set_mode(False)
+            rb.get_style_context().add_class("seg-btn")
+        rb_dark.set_active(self.dark_mode)
+        rb_light.set_active(not self.dark_mode)
+        rb_light.connect("toggled", lambda w: self._set_theme_from_popover(False) if w.get_active() else None)
+        rb_dark.connect("toggled", lambda w: self._set_theme_from_popover(True) if w.get_active() else None)
+        t_seg.pack_start(rb_light, False, False, 0)
+        t_seg.pack_start(rb_dark, False, False, 0)
+        theme_row.pack_end(t_seg, False, False, 0)
+        box.pack_start(theme_row, False, False, 0)
+
+        # Font Size Selector Row
+        font_row = Gtk.Box(spacing=10)
+        f_lbl = Gtk.Label(label=self.t("font_size_label"))
+        f_lbl.set_xalign(0)
+        f_lbl.get_style_context().add_class("setting-title")
+        font_row.pack_start(f_lbl, True, True, 0)
+
+        combo = Gtk.ComboBoxText()
+        for key, str_key in (("small", "font_small"), ("medium", "font_medium"), ("large", "font_large")):
+            combo.append(key, self.t(str_key))
+        combo.set_active_id(self.font_size_key)
+        combo.connect("changed", self._on_font_size_changed)
+        font_row.pack_end(combo, False, False, 0)
+        box.pack_start(font_row, False, False, 0)
+
+        # Done Button
+        done_btn = self.icon_button(self.t("done_close"), lambda *_: popover.popdown(), css_class="outline-btn")
+        box.pack_start(done_btn, False, False, 4)
+
+        box.show_all()
+        popover.add(box)
+        popover.popup()
+
+    def _setting_switch_row(self, title_text, sub_text, active, callback):
+        row = Gtk.Box(spacing=12)
+        text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        t_lbl = Gtk.Label(label=title_text)
+        t_lbl.set_xalign(0)
+        t_lbl.get_style_context().add_class("setting-title")
+        s_lbl = Gtk.Label(label=sub_text)
+        s_lbl.set_xalign(0)
+        s_lbl.set_line_wrap(True)
+        s_lbl.get_style_context().add_class("setting-sub")
+        text_col.pack_start(t_lbl, False, False, 0)
+        text_col.pack_start(s_lbl, False, False, 0)
+
+        sw = Gtk.Switch()
+        sw.set_active(active)
+        sw.set_valign(Gtk.Align.CENTER)
+        sw.connect("notify::active", callback)
+
+        row.pack_start(text_col, True, True, 0)
+        row.pack_end(sw, False, False, 0)
+        return row
+
+    def _on_popover_auto_detect(self, switch, _pspec):
+        enabled = switch.get_active()
+        self._auto_detect_state = enabled
+        try:
+            os.makedirs(USER_DATA_DIR, exist_ok=True)
+            if enabled:
+                if os.path.exists(AUTO_DETECT_OFF_MARKER):
+                    os.remove(AUTO_DETECT_OFF_MARKER)
+            else:
+                with io.open(AUTO_DETECT_OFF_MARKER, "w", encoding="utf-8"):
+                    pass
+        except OSError:
+            return
+        self.set_status("✓ स्वतः भाषा पहचान चालू" if enabled else "स्वतः भाषा पहचान बंद")
+
+    def _on_popover_cap(self, switch, _pspec):
+        self._opt_cap_state = switch.get_active()
+        if text_options is not None:
+            try:
+                text_options.set_capitalise(self._opt_cap_state)
+            except OSError:
+                pass
+        self.retranslate_now()
+
+    def _on_popover_space(self, switch, _pspec):
+        self._opt_space_state = switch.get_active()
+        if text_options is not None:
+            try:
+                text_options.set_spaces(self._opt_space_state)
+            except OSError:
+                pass
+        self.retranslate_now()
+
+    def _set_theme_from_popover(self, is_dark):
+        if is_dark == self.dark_mode:
+            return
+        popover = getattr(self, "_settings_main_popover", None)
+        if popover is not None:
+            popover.popdown()
+        self.set_dark_mode(is_dark)
+
+    def _on_font_size_changed(self, combo):
+        new_key = combo.get_active_id()
+        if not new_key or new_key == self.font_size_key:
+            return
+        self.font_size_key = new_key
+        save_font_size(new_key)
+        self.apply_theme_css()
+
+    def on_dark_switch_toggled(self, switch, _pspec):
+        is_dark = switch.get_active()
+        if is_dark != self.dark_mode:
+            self.set_dark_mode(is_dark)
+
+    def set_dark_mode(self, is_dark):
+        self.dark_mode = bool(is_dark)
+        save_theme("dark" if self.dark_mode else "light")
+        self.apply_theme_css()
+        GLib.idle_add(self._rebuild_preserving_state)
+
+    def _rebuild_preserving_state(self):
+        try:
+            self.rebuild_ui()
+            self.set_status("✓ Dark Mode चालू" if self.dark_mode else "✓ Light Mode चालू")
+        except Exception as exc:  # noqa: BLE001
+            self.set_status(f"थीम बदलने में समस्या: {exc}")
+        return False
+
+    # ---------------- Language Popover ----------------
     def on_language_popover(self, widget):
         popover = Gtk.Popover.new(widget)
-        self._settings_popover = popover
+        self._lang_popover = popover
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.set_border_width(12)
+        box.set_border_width(14)
 
         heading = Gtk.Label(label="भाषा / Language")
         heading.set_xalign(0)
+        heading.get_style_context().add_class("popover-title")
         box.pack_start(heading, False, False, 0)
 
         first = None
@@ -705,65 +1226,405 @@ class Dashboard(Gtk.Window):
             radio.connect("toggled", self.on_language_selected, code)
             box.pack_start(radio, False, False, 0)
 
-        # v3.8.68 — "Online Mode (Google)" का दोहरा विकल्प हटाया;
-        # मोड अब सिर्फ़ अनुवाद-दिशा की पंक्ति से चुना जाता है।
-
         box.show_all()
         popover.add(box)
         popover.popup()
 
-    # ---------------- banner helpers ----------------
-    def glossy_button(self, glyph, label_text, callback, css_class="grad-glossy",
-                      image_name=None):
-        """गोल चमकदार बटन, नीचे सफ़ेद नाम; image_name हो तो चित्र लगे।"""
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    # ---------------- Mode Toolbar (Segmented Control) ----------------
+    def build_mode_bar(self):
+        bar = Gtk.Box(spacing=12)
+        bar.get_style_context().add_class("mode-bar")
 
-        picture = icon_path(image_name) if image_name else None
+        label = Gtk.Label(label=self.t("mode"))
+        label.get_style_context().add_class("mode-title")
+        bar.pack_start(label, False, False, 0)
 
-        if picture:
-            button = Gtk.Button()
-            # v3.8.38 — फ़ाइल से बना Gtk.Image अपने-आप नहीं छोटा होता,
-            # इसलिए pixbuf को ही मापकर लोड करते हैं।
-            try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                    picture, ICON_PIXELS, ICON_PIXELS, True
-                )
-                image = Gtk.Image.new_from_pixbuf(pixbuf)
-            except Exception:
-                image = Gtk.Image.new_from_file(picture)
-                image.set_pixel_size(ICON_PIXELS)
-            button.add(image)
-            button.get_style_context().add_class("icon-plain")
+        # Direction Segmented Control
+        dir_group = Gtk.Box(spacing=2)
+        dir_group.get_style_context().add_class("seg-group")
+
+        self.rb_e2h = Gtk.RadioButton.new_with_label_from_widget(None, self.t("dir_e2h"))
+        self.rb_h2e = Gtk.RadioButton.new_with_label_from_widget(self.rb_e2h, self.t("dir_h2e"))
+        for rb in (self.rb_e2h, self.rb_h2e):
+            rb.set_mode(False)
+            rb.get_style_context().add_class("seg-btn")
+        self.rb_e2h.set_active(self.direction == "E2H")
+        self.rb_h2e.set_active(self.direction == "H2E")
+        self.rb_e2h.connect("toggled", self.on_direction_changed)
+        self.rb_h2e.connect("toggled", self.on_direction_changed)
+
+        dir_group.pack_start(self.rb_e2h, False, False, 0)
+        dir_group.pack_start(self.rb_h2e, False, False, 0)
+        bar.pack_start(dir_group, False, False, 0)
+
+        # Mode Segmented Control
+        mode_group = Gtk.Box(spacing=2)
+        mode_group.get_style_context().add_class("seg-group")
+
+        self.rb_mode_online = Gtk.RadioButton.new_with_label_from_widget(None, self.t("mode_online"))
+        self.rb_mode_online.set_tooltip_text("dictionary पूरी तरह skip — पूरा पाठ Google से अनुवाद")
+        self.rb_mode_dict_online = Gtk.RadioButton.new_with_label_from_widget(
+            self.rb_mode_online, self.t("mode_dict_online")
+        )
+        self.rb_mode_dict_online.set_tooltip_text("dictionary पहले, जो शब्द न मिलें वे Google से")
+        self.rb_mode_dict_offline = Gtk.RadioButton.new_with_label_from_widget(
+            self.rb_mode_online, self.t("mode_dict_offline")
+        )
+        self.rb_mode_dict_offline.set_tooltip_text("dictionary पहले, बाकी offline नियमों से — कोई network नहीं")
+
+        for rb in (self.rb_mode_online, self.rb_mode_dict_online, self.rb_mode_dict_offline):
+            rb.set_mode(False)
+            rb.get_style_context().add_class("seg-btn")
+
+        current = self.current_mode_name()
+        if current == "online":
+            self.rb_mode_online.set_active(True)
+        elif current == "dict_online":
+            self.rb_mode_dict_online.set_active(True)
         else:
-            button = Gtk.Button(label=glyph)
-            button.get_style_context().add_class(css_class)
+            self.rb_mode_dict_offline.set_active(True)
 
-        button.set_tooltip_text(label_text)
-        button.connect("clicked", callback)
+        for rb in (self.rb_mode_online, self.rb_mode_dict_online, self.rb_mode_dict_offline):
+            rb.connect("toggled", self.on_mode_selected)
+            mode_group.pack_start(rb, False, False, 0)
 
-        box.set_size_request(68, -1)
-        box.set_halign(Gtk.Align.CENTER)
+        bar.pack_start(mode_group, False, False, 0)
 
-        caption = Gtk.Label(label=label_text)
-        caption.get_style_context().add_class("glossy-label")
-        caption.set_xalign(0.5)
-        caption.set_justify(Gtk.Justification.CENTER)
-        caption.set_line_wrap(True)
-        caption.set_max_width_chars(14)
+        # Status Pill
+        self.dict_status = Gtk.Label()
+        self.dict_status.get_style_context().add_class("chip-ok")
+        bar.pack_end(self.dict_status, False, False, 0)
 
-        box.pack_start(button, False, False, 0)
-        box.pack_start(caption, False, False, 0)
-        return box
+        return bar
 
-    def win_button(self, glyph, callback):
-        button = Gtk.Button(label=glyph)
-        button.get_style_context().add_class("winbtn")
-        button.set_relief(Gtk.ReliefStyle.NONE)
-        button.connect("clicked", callback)
-        return button
+    # ---------------- Main Workspace (Input | Swap | Output | Dictionary Sidebar) ----------------
+    def build_main_area(self):
+        area = Gtk.Box(spacing=12)
+        area.pack_start(self.build_input_panel(), True, True, 0)
 
+        # Circular Swap Button
+        swap_btn = Gtk.Button()
+        swap_btn.get_style_context().add_class("swap-circle")
+        swap_btn.set_valign(Gtk.Align.CENTER)
+        swap_btn.set_tooltip_text("Swap / दिशा बदलें")
+        swap_img = load_icon_image("swap", variant=self.icon_variant(), size=18, fallback_glyph="⇄")
+        if swap_img is not None:
+            swap_btn.add(swap_img)
+        swap_btn.connect("clicked", self.on_swap)
+        area.pack_start(swap_btn, False, False, 0)
+
+        area.pack_start(self.build_output_panel(), True, True, 0)
+        area.pack_start(self.build_dictionary_panel(), False, False, 0)
+        return area
+
+    def build_input_panel(self):
+        card = self.card()
+        card.set_size_request(PANEL_MIN_WIDTH, -1)
+        card.set_hexpand(True)
+
+        card.pack_start(
+            self.make_card_header(self.t("input_title"), icon_name="keyboard", fallback_glyph="⌨"),
+            False, False, 0,
+        )
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        body.set_border_width(14)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.get_style_context().add_class("editor-frame")
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(320)
+
+        self.input_view = Gtk.TextView()
+        self.input_view.set_wrap_mode(Gtk.WrapMode.WORD)
+        self.input_view.set_left_margin(12)
+        self.input_view.set_right_margin(12)
+        self.input_view.set_top_margin(12)
+        self.input_view.set_bottom_margin(12)
+        self.input_view.set_vexpand(True)
+        self.input_view.set_hexpand(True)
+        self.input_view.set_accepts_tab(False)
+        self.input_view.connect("key-press-event", self.on_input_tab)
+
+        input_buffer = self.input_view.get_buffer()
+        self.input_base_tag = input_buffer.create_tag("base", foreground=self.text_foreground_hex())
+        self.apply_input_base_tag()
+        input_buffer.connect("changed", self.on_input_changed)
+        input_buffer.connect("insert-text", self.on_input_inserted)
+        self.input_view.connect("focus-in-event", self.refresh_placeholder)
+        self.input_view.connect("focus-out-event", self.refresh_placeholder)
+        scroller.add(self.input_view)
+
+        scroller.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        scroller.connect("button-press-event", self.on_input_area_press)
+
+        overlay = Gtk.Overlay()
+        overlay.add(scroller)
+        self.input_placeholder = Gtk.Label(label=self.t("placeholder"))
+        self.input_placeholder.set_xalign(0)
+        self.input_placeholder.set_yalign(0)
+        self.input_placeholder.set_margin_start(14)
+        self.input_placeholder.set_margin_top(14)
+        self.input_placeholder.set_line_wrap(True)
+        self.input_placeholder.get_style_context().add_class("placeholder-text")
+        self.input_placeholder.set_can_focus(False)
+        overlay.add_overlay(self.input_placeholder)
+        try:
+            overlay.set_overlay_pass_through(self.input_placeholder, True)
+        except Exception:
+            pass
+        overlay.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        overlay.connect("button-press-event", self.on_input_area_press)
+        body.pack_start(overlay, True, True, 0)
+
+        self.input_counter = Gtk.Label()
+        self.input_counter.set_xalign(1)
+        self.input_counter.get_style_context().add_class("counter-label")
+        body.pack_start(self.input_counter, False, False, 0)
+
+        row = Gtk.Box(spacing=10)
+        self.btn_paste = self.icon_button(
+            self.t("paste"), self.on_paste, icon_name="paste", css_class="outline-btn", fallback_glyph="📋"
+        )
+        self.btn_clear = self.icon_button(
+            self.t("clear"), self.on_clear, icon_name="clear", css_class="outline-btn", fallback_glyph="🗑"
+        )
+        row.pack_start(self.btn_paste, True, True, 0)
+        row.pack_start(self.btn_clear, True, True, 0)
+        body.pack_start(row, False, False, 0)
+
+        card.pack_start(body, True, True, 0)
+        self.update_input_counter()
+        return card
+
+    def build_output_panel(self):
+        card = self.card()
+        card.set_size_request(PANEL_MIN_WIDTH, -1)
+        card.set_hexpand(True)
+
+        card.pack_start(
+            self.make_card_header(self.t("output_title"), icon_name="translate", fallback_glyph="文"),
+            False, False, 0,
+        )
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        body.set_border_width(14)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.get_style_context().add_class("editor-frame")
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(320)
+
+        self.output_view = Gtk.TextView()
+        self.output_view.set_wrap_mode(Gtk.WrapMode.WORD)
+        self.output_view.set_left_margin(12)
+        self.output_view.set_right_margin(12)
+        self.output_view.set_top_margin(12)
+        self.output_view.set_bottom_margin(12)
+        self.output_view.set_editable(False)
+        self.output_view.connect("key-press-event", self.on_output_tab)
+
+        buffer = self.output_view.get_buffer()
+        self.output_base_tag = buffer.create_tag("base", foreground=self.text_foreground_hex())
+        self.unknown_tag = self._create_unknown_tag(buffer)
+
+        scroller.add(self.output_view)
+        body.pack_start(scroller, True, True, 0)
+
+        self.output_counter = Gtk.Label()
+        self.output_counter.set_xalign(1)
+        self.output_counter.get_style_context().add_class("counter-label")
+        body.pack_start(self.output_counter, False, False, 0)
+
+        row = Gtk.Box(spacing=10)
+        self.btn_copy = self.icon_button(
+            self.t("copy"), self.on_copy, icon_name="copy", css_class="primary-btn", fallback_glyph="⧉"
+        )
+        self.btn_print = self.icon_button(
+            self.t("print"), self.on_print, icon_name="print", css_class="outline-btn", fallback_glyph="🖨"
+        )
+        self.btn_save = self.icon_button(
+            self.t("save"), self.on_save, icon_name="save", css_class="outline-btn", fallback_glyph="⤓"
+        )
+        row.pack_start(self.btn_copy, True, True, 0)
+        row.pack_start(self.btn_print, True, True, 0)
+        row.pack_start(self.btn_save, True, True, 0)
+        body.pack_start(row, False, False, 0)
+
+        card.pack_start(body, True, True, 0)
+        self.update_output_counter()
+        return card
+
+    def _create_unknown_tag(self, buffer):
+        """नए डिज़ाइन के अनुसार सॉफ्ट लाल हाइलाइट टैग बनाएँ।"""
+        if self.dark_mode:
+            return buffer.create_tag(
+                "unknown", foreground="#FCA5A5", background="#4C1D24", weight=700
+            )
+        return buffer.create_tag(
+            "unknown", foreground="#B91C1C", background="#FEE2E2", weight=700
+        )
+
+    def build_dictionary_panel(self):
+        card = self.card()
+        card.set_size_request(280, -1)
+
+        card.pack_start(
+            self.make_card_header(self.t("dict_title"), icon_name="dictionary", fallback_glyph="📖"),
+            False, False, 0,
+        )
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        body.set_border_width(14)
+
+        body.pack_start(
+            self.icon_button(
+                self.t("btn_new"), self.on_open_manager_new,
+                icon_name="add", css_class="outline-btn", fallback_glyph="+",
+            ),
+            False, False, 0,
+        )
+        body.pack_start(
+            self.icon_button(
+                self.t("btn_bulk_main"), self.on_open_manager_bulk,
+                icon_name="bulk_add", css_class="outline-btn", fallback_glyph="📁",
+            ),
+            False, False, 0,
+        )
+        body.pack_start(
+            self.icon_button(
+                self.t("btn_edit"), self.on_open_manager_update,
+                icon_name="edit", css_class="outline-btn", fallback_glyph="✏",
+            ),
+            False, False, 0,
+        )
+
+        # Stats Sub-card
+        stats_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        stats_box.get_style_context().add_class("subcard")
+        stats_box.set_margin_top(6)
+
+        counts = Gtk.Grid()
+        counts.set_column_spacing(8)
+        counts.set_row_spacing(6)
+
+        self.side_e2h = Gtk.Label()
+        self.side_h2e = Gtk.Label()
+        self.side_total = Gtk.Label()
+        self.side_status = self.side_total
+
+        rows = (
+            (self.t("dict_e2h"), self.side_e2h, False),
+            (self.t("dict_h2e"), self.side_h2e, False),
+            (self.t("entries"), self.side_total, True),
+        )
+
+        for row_index, (text, value_label, is_total) in enumerate(rows):
+            name_label = Gtk.Label(label=text)
+            name_label.set_xalign(0)
+            name_label.set_hexpand(True)
+            name_label.get_style_context().add_class(
+                "stat-total-label" if is_total else "stat-label"
+            )
+            counts.attach(name_label, 0, row_index, 1, 1)
+
+            value_label.set_xalign(1)
+            value_label.set_use_markup(True)
+            value_label.get_style_context().add_class(
+                "stat-total-value" if is_total else "stat-value"
+            )
+            counts.attach(value_label, 1, row_index, 1, 1)
+
+        stats_box.pack_start(counts, False, False, 0)
+        body.pack_start(stats_box, False, False, 0)
+
+        card.pack_start(body, True, True, 0)
+        return card
+
+    # ---------------- Bottom Feature Category Strip ----------------
+    def build_feature_strip(self):
+        strip = Gtk.Box(spacing=10, homogeneous=True)
+
+        features = (
+            ("hybrid_dictionary", "📖", self.t("feat1"), self.t("feat1s")),
+            ("district_tehsil", "🏛", self.t("feat2"), self.t("feat2s")),
+            ("office_vocabulary", "💼", self.t("feat3"), self.t("feat3s")),
+            ("names_designations", "👥", self.t("feat4"), self.t("feat4s")),
+            ("local_words", "📍", self.t("feat5"), self.t("feat5s")),
+        )
+
+        cat_variant = "category_dark" if self.dark_mode else "category_light"
+
+        for icon_name, glyph, title, sub in features:
+            card = Gtk.Box(spacing=10)
+            card.get_style_context().add_class("cat-card")
+
+            badge = load_icon_image(icon_name, variant=cat_variant, size=34, fallback_glyph=glyph)
+            if badge is not None:
+                badge.set_valign(Gtk.Align.CENTER)
+                card.pack_start(badge, False, False, 0)
+
+            text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            text_col.set_valign(Gtk.Align.CENTER)
+
+            head = Gtk.Label(label=title)
+            head.set_xalign(0)
+            head.get_style_context().add_class("cat-title")
+
+            tail = Gtk.Label(label=sub)
+            tail.set_xalign(0)
+            tail.get_style_context().add_class("cat-sub")
+
+            text_col.pack_start(head, False, False, 0)
+            text_col.pack_start(tail, False, False, 0)
+            card.pack_start(text_col, True, True, 0)
+
+            strip.pack_start(card, True, True, 0)
+
+        return strip
+
+    # ---------------- Minimalist Footer ----------------
+    def build_footer(self):
+        footer = Gtk.Box(spacing=16)
+        footer.get_style_context().add_class("footer")
+
+        self.status_label = Gtk.Label()
+        self.status_label.set_xalign(0)
+        self.status_label.get_style_context().add_class("footer-label")
+        self.status_label.set_markup(f"<span>✓  {self.t('ready')}</span>")
+        footer.pack_start(self.status_label, True, True, 0)
+
+        court = Gtk.Label(label=OFFICE_NAME or self.t("office_default"))
+        court.get_style_context().add_class("footer-label")
+        footer.pack_start(court, False, False, 0)
+
+        self.clock_label = Gtk.Label()
+        self.clock_label.get_style_context().add_class("footer-label")
+        footer.pack_end(self.clock_label, False, False, 0)
+
+        grip = Gtk.EventBox()
+        grip.set_visible_window(False)
+        grip_label = Gtk.Label(label="◢")
+        grip_label.get_style_context().add_class("footer-label")
+        grip.add(grip_label)
+        grip.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        grip.connect("button-press-event", self.on_resize_grip_press)
+        try:
+            grip.set_tooltip_text("खींचकर छोटा/बड़ा करें")
+        except Exception:
+            pass
+        footer.pack_end(grip, False, False, 0)
+
+        self.online_label = Gtk.Label()
+        self.online_label.get_style_context().add_class("footer-label")
+        footer.pack_end(self.online_label, False, False, 0)
+
+        return footer
+
+    # ------------------------------------------------------------
+    # Window events
+    # ------------------------------------------------------------
     def on_banner_press(self, _widget, event):
-        """बिना title bar वाली window को खींचकर हिलाने दें।"""
         if event.button == 1:
             try:
                 self.begin_move_drag(
@@ -774,11 +1635,6 @@ class Dashboard(Gtk.Window):
         return False
 
     def on_window_key_press(self, _widget, event):
-        """Ctrl+C / Ctrl+V — पहले TextBox का अपना व्यवहार (v3.8.17)।
-
-        पहले यह handler हर Ctrl+C को पकड़कर परिणाम कॉपी कर देता था,
-        इसलिए इनपुट में चुना हुआ पाठ कॉपी नहीं होता था।
-        """
         control = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
         if not control:
             return False
@@ -787,14 +1643,12 @@ class Dashboard(Gtk.Window):
         in_text_view = isinstance(focus, Gtk.TextView)
 
         if event.keyval in (Gdk.KEY_c, Gdk.KEY_C):
-            # TextBox में चयन है तो वही कॉपी हो, वरना परिणाम
             if in_text_view and focus.get_buffer().get_has_selection():
                 return False
             self.on_copy()
             return True
 
         if event.keyval in (Gdk.KEY_v, Gdk.KEY_V):
-            # TextBox में cursor है तो वहीं पेस्ट हो, वरना पूरा इनपुट बदले
             if in_text_view:
                 return False
             self.on_paste()
@@ -802,15 +1656,7 @@ class Dashboard(Gtk.Window):
 
         return False
 
-    def on_swap_icon_press(self, _widget, event):
-        """⇄ आइकन पर क्लिक → दिशा बदलें (v3.8.19)।"""
-        if event.button == 1:
-            self.on_swap()
-            return True
-        return False
-
     def on_resize_grip_press(self, _widget, event):
-        """नीचे-दाएँ कोने से window का आकार बदलें (v3.8.18)।"""
         if event.button != 1:
             return False
         window = self.get_window()
@@ -840,319 +1686,23 @@ class Dashboard(Gtk.Window):
     def on_close(self, *_args):
         self.close()
 
-    # ---------------- mode bar ----------------
-    def build_mode_bar(self):
-        bar = Gtk.Box(spacing=14)
-        bar.get_style_context().add_class("card")
-        bar.set_border_width(8)
-
-        label = Gtk.Label()
-        label.set_markup(f"<b>{self.t('mode')}</b>")
-        bar.pack_start(label, False, False, 0)
-
-        self.rb_e2h = Gtk.RadioButton.new_with_label_from_widget(
-            None, self.t("dir_e2h")
-        )
-        self.rb_h2e = Gtk.RadioButton.new_with_label_from_widget(
-            self.rb_e2h, self.t("dir_h2e")
-        )
-        self.rb_e2h.set_active(True)
-        self.rb_e2h.connect("toggled", self.on_direction_changed)
-        self.rb_h2e.connect("toggled", self.on_direction_changed)
-
-        # v3.8.55 — तीन स्पष्ट मोड, एक साथ सिर्फ़ एक चलेगा
-        self.rb_mode_online = Gtk.RadioButton.new_with_label_from_widget(
-            None, self.t("mode_online")
-        )
-        self.rb_mode_online.set_tooltip_text(
-            "dictionary पूरी तरह skip — पूरा पाठ Google से अनुवाद"
-        )
-        self.rb_mode_dict_online = Gtk.RadioButton.new_with_label_from_widget(
-            self.rb_mode_online, self.t("mode_dict_online")
-        )
-        self.rb_mode_dict_online.set_tooltip_text(
-            "dictionary पहले, जो शब्द न मिलें वे Google से"
-        )
-        self.rb_mode_dict_offline = Gtk.RadioButton.new_with_label_from_widget(
-            self.rb_mode_online, self.t("mode_dict_offline")
-        )
-        self.rb_mode_dict_offline.set_tooltip_text(
-            "dictionary पहले, बाकी offline नियमों से — कोई network नहीं"
-        )
-
-        current = self.current_mode_name()
-        if current == "online":
-            self.rb_mode_online.set_active(True)
-        elif current == "dict_online":
-            self.rb_mode_dict_online.set_active(True)
-        else:
-            self.rb_mode_dict_offline.set_active(True)
-
-        for widget in (self.rb_mode_online, self.rb_mode_dict_online, self.rb_mode_dict_offline):
-            widget.connect("toggled", self.on_mode_selected)
-
-        # v3.8.66 — स्वतः भाषा पहचान अब "अतिरिक्त विकल्प" में है
-        for widget in (self.rb_e2h, self.rb_h2e,
-                       self.rb_mode_online, self.rb_mode_dict_online,
-                       self.rb_mode_dict_offline):
-            bar.pack_start(widget, False, False, 0)
-
-        self.dict_status = Gtk.Label()
-        self.dict_status.get_style_context().add_class("chip-ok")
-        bar.pack_end(self.dict_status, False, False, 0)
-
-        return bar
-
-    # ---------------- main area ----------------
-    def build_main_area(self):
-        area = Gtk.Box(spacing=2)
-        area.pack_start(self.build_input_panel(), True, True, 0)
-
-        # v3.8.19 — बीच में सिर्फ़ ⇄ आइकन (बटन का ढाँचा नहीं, जगह भी कम)
-        swap_area = Gtk.EventBox()
-        swap_area.set_visible_window(False)
-        swap_area.set_valign(Gtk.Align.CENTER)
-        swap_area.set_size_request(26, 26)
-
-        swap_icon = Gtk.Label(label="⇄")
-        swap_icon.get_style_context().add_class("swap-icon")
-        swap_area.add(swap_icon)
-
-        swap_area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-        swap_area.connect("button-press-event", self.on_swap_icon_press)
-        swap_area.set_tooltip_text("Swap / दिशा बदलें")
-        area.pack_start(swap_area, False, False, 0)
-
-        area.pack_start(self.build_output_panel(), True, True, 0)
-        area.pack_start(self.build_dictionary_panel(), False, False, 0)
-        return area
-
-    def build_input_panel(self):
-        card = self.card()
-        # v3.8.92 — इनपुट और परिणाम दोनों बराबर चौड़ाई के
-        card.set_size_request(PANEL_MIN_WIDTH, -1)
-        card.set_hexpand(True)
-
-        # v3.8.90 — हेडर का ✖ हटाया; नीचे Clear बटन पहले से है
-        card.pack_start(
-            self.header_bar(f"⌨ {self.t('input_title')}", "panel-head-blue"),
-            False, False, 0,
-        )
-
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        body.get_style_context().add_class("panel-body")
-        body.set_border_width(8)
-
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_min_content_height(285)
-        self.input_view = Gtk.TextView()
-        self.input_view.set_wrap_mode(Gtk.WrapMode.WORD)
-        self.input_view.set_left_margin(8)
-        self.input_view.set_top_margin(8)
-        self.input_view.set_vexpand(True)
-        self.input_view.set_hexpand(True)
-        # v3.8.77 — Tab दबाने पर पैराग्राफ न बने; कर्सर बटनों पर जाए
-        self.input_view.set_accepts_tab(False)
-        self.input_view.connect("key-press-event", self.on_input_tab)
-        input_buffer = self.input_view.get_buffer()
-        self.input_base_tag = input_buffer.create_tag("base", foreground="#172b4d")
-        self.input_base_tag.set_priority(input_buffer.get_tag_table().get_size() - 1)
-        self.apply_input_base_tag()
-        input_buffer.connect("changed", self.on_input_changed)
-        # v3.9.5 — टाइप होते ही (preedit सहित) रंग लगे
-        input_buffer.connect("insert-text", self.on_input_inserted)
-        self.input_view.connect("focus-in-event", self.refresh_placeholder)
-        self.input_view.connect("focus-out-event", self.refresh_placeholder)
-        scroller.add(self.input_view)
-
-        # v3.8.12 — खाली सफ़ेद जगह पर कहीं भी क्लिक करने पर लिखना शुरू हो
-        scroller.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-        scroller.connect("button-press-event", self.on_input_area_press)
-
-        # v3.8.0 — खाली बॉक्स में हल्का placeholder दिखे
-        overlay = Gtk.Overlay()
-        overlay.add(scroller)
-        self.input_placeholder = Gtk.Label()
-        self.input_placeholder.set_xalign(0)
-        self.input_placeholder.set_yalign(0)
-        self.input_placeholder.set_margin_start(14)
-        self.input_placeholder.set_margin_top(10)
-        self.input_placeholder.set_line_wrap(True)
-        self.input_placeholder.set_markup(
-            f"<span color='#9aa7b8'>{self.t('placeholder')}</span>"
-        )
-        self.input_placeholder.set_can_focus(False)
-        overlay.add_overlay(self.input_placeholder)
-        # v3.8.13 — placeholder क्लिक न रोके, क्लिक नीचे text view तक जाए
-        try:
-            overlay.set_overlay_pass_through(self.input_placeholder, True)
-        except Exception:
-            pass
-
-        # पूरे सफ़ेद हिस्से पर क्लिक पकड़ें (placeholder के ऊपर भी)
-        overlay.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-        overlay.connect("button-press-event", self.on_input_area_press)
-        body.pack_start(overlay, True, True, 0)
-
-        self.input_counter = Gtk.Label()
-        self.input_counter.set_xalign(1)
-        self.input_counter.get_style_context().add_class("hint")
-        body.pack_start(self.input_counter, False, False, 0)
-
-        row = Gtk.Box(spacing=8)
-        # v3.8.7 — "अनुवाद करें" बटन हटा दिया; टाइप करते ही अनुवाद अपने आप होता है।
-        self.btn_paste = self.button(self.t("paste"), self.on_paste, "soft")
-        self.btn_clear = self.button(self.t("clear"), self.on_clear, "soft")
-        row.pack_start(self.btn_paste, True, True, 0)
-        row.pack_start(self.btn_clear, True, True, 0)
-        body.pack_start(row, False, False, 0)
-
-        card.pack_start(body, True, True, 0)
-        self.update_input_counter()
-        return card
-
-    def build_output_panel(self):
-        card = self.card()
-        # v3.8.92 — इनपुट और परिणाम दोनों बराबर चौड़ाई के
-        card.set_size_request(PANEL_MIN_WIDTH, -1)
-        card.set_hexpand(True)
-
-        # v3.8.90 — हेडर का ⧉ हटाया; नीचे Copy बटन पहले से है
-        card.pack_start(
-            self.header_bar(f"📋 {self.t('output_title')}", "panel-head-green"),
-            False, False, 0,
-        )
-
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        body.get_style_context().add_class("panel-body")
-        body.set_border_width(8)
-
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_min_content_height(285)
-        self.output_view = Gtk.TextView()
-        self.output_view.set_wrap_mode(Gtk.WrapMode.WORD)
-        self.output_view.set_left_margin(8)
-        self.output_view.set_top_margin(8)
-        self.output_view.set_editable(False)
-        # v3.8.77 — Tab से कर्सर बटनों पर
-        self.output_view.connect("key-press-event", self.on_output_tab)
-
-        # v3.9.3 — पहले base रंग (गहरा), फिर लाल — बाद वाला tag ऊपर रहता है
-        buffer = self.output_view.get_buffer()
-        self.output_base_tag = buffer.create_tag("base", foreground="#172b4d")
-
-        # v3.8.7 — dictionary में न मिलने वाले शब्द लाल दिखें
-        self.unknown_tag = buffer.create_tag("unknown", foreground="#d00000",
-                                             weight=700)
-        scroller.add(self.output_view)
-        body.pack_start(scroller, True, True, 0)
-
-        self.output_counter = Gtk.Label()
-        self.output_counter.set_xalign(1)
-        self.output_counter.get_style_context().add_class("hint")
-        body.pack_start(self.output_counter, False, False, 0)
-
-        row = Gtk.Box(spacing=8)
-        self.btn_copy = self.button(self.t("copy"), self.on_copy, "grad-blue")
-        self.btn_print = self.button(self.t("print"), self.on_print, "grad-purple")
-        self.btn_save = self.button(self.t("save"), self.on_save, "grad-green")
-        row.pack_start(self.btn_copy, True, True, 0)
-        row.pack_start(self.btn_print, True, True, 0)
-        row.pack_start(self.btn_save, True, True, 0)
-        body.pack_start(row, False, False, 0)
-
-        card.pack_start(body, True, True, 0)
-        self.update_output_counter()
-        return card
-
-    def build_dictionary_panel(self):
-        card = self.card()
-        card.set_size_request(300, -1)
-
-        card.pack_start(
-            self.header_bar(f"📖 {self.t('dict_title')}"), False, False, 0
-        )
-
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        body.set_border_width(10)
-
-        body.pack_start(
-            self.button(self.t("btn_new"), self.on_open_manager_new, "soft"),
-            False, False, 0,
-        )
-        body.pack_start(
-            self.button(self.t("btn_bulk_main"), self.on_open_manager_bulk, "soft"),
-            False, False, 0,
-        )
-        body.pack_start(
-            self.button(self.t("btn_edit"), self.on_open_manager_update, "soft"),
-            False, False, 0,
-        )
-
-        # v3.8.95 — तीन पंक्तियाँ: अंग्रेज़ी-हिन्दी, हिन्दी-अंग्रेज़ी, कुल
-        counts = Gtk.Grid()
-        counts.set_column_spacing(6)
-        counts.set_row_spacing(4)
-
-        self.side_e2h = Gtk.Label()
-        self.side_h2e = Gtk.Label()
-        self.side_total = Gtk.Label()
-        self.side_status = self.side_total  # पुराना नाम भी काम करता रहे
-
-        rows = (
-            (self.t("dict_e2h"), self.side_e2h, False),
-            (self.t("dict_h2e"), self.side_h2e, False),
-            (self.t("entries"), self.side_total, True),   # v3.8.96 — कुल पंक्ति मोटी
-        )
-
-        for row_index, (text, value_label, bold) in enumerate(rows):
-            name_label = Gtk.Label()
-            name_label.set_xalign(0)
-            name_label.set_line_wrap(True)
-            name_label.set_hexpand(True)
-            name_label.get_style_context().add_class("hint")
-            if bold:
-                name_label.set_markup(f"<b>{text}</b>")
-            else:
-                name_label.set_text(text)
-            counts.attach(name_label, 0, row_index, 1, 1)
-
-            value_label.set_xalign(1)
-            value_label.set_use_markup(True)
-            value_label.get_style_context().add_class("hint")
-            if bold:
-                value_label.get_style_context().add_class("total-strong")
-            counts.attach(value_label, 1, row_index, 1, 1)
-
-        body.pack_start(counts, False, False, 0)
-
-        card.pack_start(body, False, False, 0)
-        return card
-
+    # ------------------------------------------------------------
+    # Dictionary Manager Integration
+    # ------------------------------------------------------------
     def open_manager(self, mode="new"):
-        """Dictionary Manager खोलें — पहले से खुला हो तो वही window सामने लाएँ।"""
-        # v3.8.61 — बार-बार नई window न खुले
         for existing in list(getattr(self, "managers", [])):
             try:
                 existing.present()
-
                 if mode in ("update", "search"):
                     existing.panel.rb_update.set_active(True)
                 else:
                     existing.panel.rb_new.set_active(True)
                 existing.panel.update_action_state()
-
                 if mode == "search":
                     existing.panel.search_entry.grab_focus()
-
-                self.set_status(
-                    "Dictionary Manager पहले से खुला है — वही window सामने लाई गई"
-                )
+                self.set_status("Dictionary Manager पहले से खुला है — वही window सामने लाई गई")
                 return existing
             except Exception:
-                # पुरानी window ठीक नहीं है — सूची से हटाकर नई बनाएँ
                 if existing in self.managers:
                     self.managers.remove(existing)
 
@@ -1169,9 +1719,6 @@ class Dashboard(Gtk.Window):
 
             manager.connect("destroy", self.on_manager_closed)
             manager.show_all()
-
-            # v3.8.7 — show_all() के बाद स्थिति फिर लगाएँ, वरना
-            # "नया शब्द जोड़ें" मोड में भी खोज box दिख जाता है।
             manager.panel.update_action_state()
 
             if mode == "search":
@@ -1192,7 +1739,6 @@ class Dashboard(Gtk.Window):
         self.open_manager("new")
 
     def on_open_manager_bulk(self, *_args):
-        """v3.10.7 — सीधे "एक साथ कई शब्द" डायलॉग; Manager खिड़की नहीं खुलती।"""
         try:
             manager = sdm.DictionaryApp()
         except Exception as exc:  # noqa: BLE001
@@ -1216,168 +1762,21 @@ class Dashboard(Gtk.Window):
     def on_open_manager_update(self, *_args):
         self.open_manager("update")
 
-    def bottom_header(self, text):
-        """नीचे के तीन बक्सों के ऊपर गहरी नीली पट्टी।"""
-        bar = Gtk.Box(spacing=6)
-        bar.get_style_context().add_class("bottom-head")
-        label = Gtk.Label()
-        label.set_markup(f"<span weight='bold' color='#ffffff'>{text}</span>")
-        label.set_xalign(0)
-        bar.pack_start(label, True, True, 0)
-        return bar
-
-    def build_feature_strip(self):
-        strip = Gtk.Box(spacing=8, homogeneous=True)
-
-        features = (
-            ("📖", self.t("feat1"), self.t("feat1s")),
-            ("🏛", self.t("feat2"), self.t("feat2s")),
-            ("💼", self.t("feat3"), self.t("feat3s")),
-            ("👥", self.t("feat4"), self.t("feat4s")),
-            ("📍", self.t("feat5"), self.t("feat5s")),
-        )
-
-        for index, (icon, title, sub) in enumerate(features, start=1):
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            box.get_style_context().add_class(f"feature-{index}")
-            head = Gtk.Label()
-            head.set_markup(f"<span size='large'>{icon}</span>  <b>{title}</b>")
-            head.set_xalign(0)
-            head.get_style_context().add_class("feature-label")
-            tail = Gtk.Label(label=sub)
-            tail.set_xalign(0)
-            tail.get_style_context().add_class("feature-sub")
-            box.pack_start(head, False, False, 0)
-            box.pack_start(tail, False, False, 0)
-            strip.pack_start(box, True, True, 0)
-
-        return strip
-
-    # ---------------- bottom row ----------------
-    def build_bottom_row(self):
-        row = Gtk.Box(spacing=8)
-        # v3.8.67 — तीनों बॉक्स बराबर चौड़ाई के
-        row.set_homogeneous(True)
-
-        # ---- त्वरित सुझाव ----
-        tips = self.card()
-        tips.pack_start(self.bottom_header(self.t("tips_title")), False, False, 0)
-        tips_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        tips_body.set_border_width(8)
-        for tip in (self.t("tip1"), self.t("tip2"), self.t("tip3")):
-            line = Gtk.Label(label=f"✔  {tip}")
-            line.set_xalign(0)
-            line.get_style_context().add_class("hint")
-            tips_body.pack_start(line, False, False, 0)
-        tips.pack_start(tips_body, False, False, 0)
-        row.pack_start(tips, True, True, 0)
-
-        # ---- अतिरिक्त विकल्प ----
-        options = self.card()
-        options.pack_start(self.bottom_header(self.t("options_title")), False, False, 0)
-        options_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        options_body.set_border_width(8)
-
-        # v3.8.66 — स्वतः भाषा पहचान यहाँ (दिशा की पंक्ति से हटाकर)
-        self.rb_auto = Gtk.CheckButton(label=self.t("auto_detect"))
-        self.rb_auto.set_tooltip_text(
-            "हिन्दी लिखें/पेस्ट करें तो Hindi → English, अंग्रेज़ी लिखें तो English → Hindi"
-        )
-        self.rb_auto.set_active(not os.path.exists(AUTO_DETECT_OFF_MARKER))
-        self.rb_auto.connect("toggled", self.on_auto_detect_toggled)
-
-        self.opt_cap = Gtk.CheckButton(label=self.t("opt_cap"))
-        self.opt_cap.set_active(
-            text_options.capitalise_enabled() if text_options else True
-        )
-        self.opt_cap.connect("toggled", self.on_options_toggled)
-
-        self.opt_space = Gtk.CheckButton(label=self.t("opt_space"))
-        self.opt_space.set_active(
-            text_options.spaces_enabled() if text_options else True
-        )
-        self.opt_space.connect("toggled", self.on_options_toggled)
-
-        for widget in (self.rb_auto, self.opt_cap, self.opt_space):
-            # CheckButton में set_xalign नहीं होता (v3.4.2)
-            widget.set_halign(Gtk.Align.START)
-            options_body.pack_start(widget, False, False, 0)
-
-        options.pack_start(options_body, False, False, 0)
-        row.pack_start(options, True, True, 0)
-
-        # ---- उचित उपयोग ----
-        usage = self.card()
-        usage.pack_start(self.bottom_header(self.t("usage_title")), False, False, 0)
-        usage_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        usage_body.set_border_width(8)
-        usage_text = Gtk.Label()
-        usage_text.set_xalign(0)
-        usage_text.set_line_wrap(True)
-        usage_text.get_style_context().add_class("hint")
-        usage_text.set_markup(self.t("usage_text"))
-        usage_body.pack_start(usage_text, False, False, 0)
-        usage.pack_start(usage_body, False, False, 0)
-        row.pack_start(usage, True, True, 0)
-
-        # v3.8.0 — "बंद करें" बटन हटा दिया (window बटन ✕ से बंद होती है)
-        return row
-
-    # ---------------- footer ----------------
-    def build_footer(self):
-        footer = Gtk.Box(spacing=16)
-        footer.get_style_context().add_class("footer")
-
-        self.status_label = Gtk.Label()
-        self.status_label.set_xalign(0)
-        self.status_label.get_style_context().add_class("footer-label")
-        self.status_label.set_markup(f"<span>{self.t('ready')}</span>")
-        footer.pack_start(self.status_label, True, True, 0)
-
-        court = Gtk.Label(label=OFFICE_NAME or self.t("office_default"))
-        court.get_style_context().add_class("footer-label")
-        footer.pack_start(court, False, False, 0)
-
-        self.clock_label = Gtk.Label()
-        self.clock_label.get_style_context().add_class("footer-label")
-        footer.pack_end(self.clock_label, False, False, 0)
-
-        # v3.8.18 — कोने से window छोटी/बड़ी करने का हैंडल
-        grip = Gtk.EventBox()
-        grip.set_visible_window(False)
-        grip_label = Gtk.Label(label="◢")
-        grip_label.get_style_context().add_class("footer-label")
-        grip.add(grip_label)
-        grip.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-        grip.connect("button-press-event", self.on_resize_grip_press)
-        try:
-            grip.set_tooltip_text("खींचकर छोटा/बड़ा करें")
-        except Exception:
-            pass
-        footer.pack_end(grip, False, False, 0)
-
-        self.online_label = Gtk.Label()
-        self.online_label.get_style_context().add_class("footer-label")
-        footer.pack_end(self.online_label, False, False, 0)
-
-        return footer
-
     # ------------------------------------------------------------
-    # state
+    # State & Mode
     # ------------------------------------------------------------
     def tick_clock(self):
         now = datetime.datetime.now()
         self.clock_label.set_markup(
-            f"<span>📅 {now.strftime('%d-%m-%Y')}  🕒 {now.strftime('%H:%M')}</span>"
+            f"<span>{now.strftime('%d-%m-%Y')}  •  {now.strftime('%H:%M')}</span>"
         )
         return True
 
     def set_status(self, text):
         safe = GLib.markup_escape_text(str(text or ""))
-        self.status_label.set_markup(f"<span>● {safe}</span>")
+        self.status_label.set_markup(f"<span>{safe}</span>")
 
     def current_mode_name(self):
-        """v3.8.55 — अभी कौन सा मोड चल रहा है (online / dict_online / dict_offline)।"""
         if os.path.exists(ONLINE_MARKER):
             return "online"
         if os.path.exists(DICT_ONLINE_MARKER):
@@ -1385,7 +1784,6 @@ class Dashboard(Gtk.Window):
         return "dict_offline"
 
     def mode_summary(self):
-        """footer में दिखने वाली एक पंक्ति।"""
         mode = self.current_mode_name()
         if mode == "online":
             return "मोड: ऑनलाइन (Google)"
@@ -1394,15 +1792,12 @@ class Dashboard(Gtk.Window):
         return "मोड: डिस्कनरी + ऑफलाइन"
 
     def write_mode(self, mode):
-        """तीनों में से एक मोड सेट करें — बाकी markers हटा दें।"""
         os.makedirs(USER_DATA_DIR, exist_ok=True)
-
         targets = {
             "online": ONLINE_MARKER,
             "dict_online": DICT_ONLINE_MARKER,
             "dict_offline": OFFLINE_ONLY_MARKER,
         }
-
         for name, path in targets.items():
             try:
                 if name == mode:
@@ -1414,21 +1809,17 @@ class Dashboard(Gtk.Window):
                 self.set_status(f"मोड बदला नहीं जा सका: {name}")
                 return False
 
-        # Google Input Tools का पुराना opt-in हटा दें (अब मोड से तय होता है)
         legacy = os.path.join(USER_DATA_DIR, "online_transliteration")
         if mode != "dict_online" and os.path.exists(legacy):
             try:
                 os.remove(legacy)
             except OSError:
                 pass
-
         return True
 
     def on_mode_selected(self, widget):
-        """रेडियो बटन से मोड चुना गया।"""
         if not widget.get_active():
             return
-
         if widget is self.rb_mode_online:
             mode = "online"
         elif widget is self.rb_mode_dict_online:
@@ -1440,19 +1831,16 @@ class Dashboard(Gtk.Window):
             return
 
         self.refresh_online_state()
-        self.set_status("✔ " + self.mode_summary())
+        self.set_status("✓ " + self.mode_summary())
         self.retranslate_now()
 
     def refresh_online_state(self):
-        """तीनों रेडियो और footer को मौजूदा स्थिति से मिलाएँ।"""
         mode = self.current_mode_name()
-
         mapping = (
             (getattr(self, "rb_mode_online", None), "online"),
             (getattr(self, "rb_mode_dict_online", None), "dict_online"),
             (getattr(self, "rb_mode_dict_offline", None), "dict_offline"),
         )
-
         for widget, name in mapping:
             if widget is None:
                 continue
@@ -1461,7 +1849,7 @@ class Dashboard(Gtk.Window):
             widget.handler_unblock_by_func(self.on_mode_selected)
 
         if getattr(self, "online_label", None) is not None:
-            self.online_label.set_markup(f"<span>{self.mode_summary()}</span>")
+            self.online_label.set_markup(f"<span>•  {self.mode_summary()}  •</span>")
 
         if getattr(self, "dict_status", None) is not None:
             if mode == "dict_offline":
@@ -1474,11 +1862,9 @@ class Dashboard(Gtk.Window):
                 self.dict_status.get_style_context().add_class("chip-warn")
 
     def _deferred_startup(self):
-        """window दिखने के बाद भारी काम।"""
         try:
             self.reload_dictionary()
             self.refresh_placeholder()
-            # v3.9.0 — हर 2 सेकंड dictionary फ़ाइलें जाँचें
             if not getattr(self, "_dict_watch_source", None):
                 self._dict_watch_source = GLib.timeout_add_seconds(
                     5, self.watch_dictionary_files
@@ -1488,17 +1874,13 @@ class Dashboard(Gtk.Window):
         return False
 
     def dictionary_signature(self):
-        """v3.9.0 — दोनों dictionary फ़ाइलों की mtime+size।"""
         parts = []
         paths = [os.path.join(DICT_DIR, name) for name in (sdm.E2H_FILENAME, sdm.H2E_FILENAME)]
-
-        # v3.10.0 — हटाए गए शब्दों की फ़ाइल भी देखें
         try:
             import dict_block
             paths.append(dict_block.BLOCK_FILE)
         except ImportError:
             pass
-
         for path in paths:
             try:
                 stat = os.stat(path)
@@ -1508,7 +1890,6 @@ class Dashboard(Gtk.Window):
         return tuple(parts)
 
     def watch_dictionary_files(self):
-        """Manager में बदलाव होते ही पैनल के आँकड़े अपने आप ताज़ा करें।"""
         try:
             if self.dictionary_signature() != getattr(self, "_dict_signature", None):
                 self.reload_dictionary()
@@ -1519,7 +1900,6 @@ class Dashboard(Gtk.Window):
     def reload_dictionary(self):
         e2h_path = os.path.join(DICT_DIR, sdm.E2H_FILENAME)
         h2e_path = os.path.join(DICT_DIR, sdm.H2E_FILENAME)
-
         try:
             self.dict_entries = {
                 "E2H": sdm.load_pairs(e2h_path),
@@ -1528,45 +1908,24 @@ class Dashboard(Gtk.Window):
         except Exception:
             self.dict_entries = {"E2H": {}, "H2E": {}}
 
-        total = len(self.dict_entries["E2H"]) + len(self.dict_entries["H2E"])
         e2h_count = len(self.dict_entries["E2H"])
         h2e_count = len(self.dict_entries["H2E"])
+        total = e2h_count + h2e_count
 
         self._dict_signature = self.dictionary_signature()
-
-        self.side_e2h.set_markup(f"<b>{e2h_count}</b>")
-        self.side_h2e.set_markup(f"<b>{h2e_count}</b>")
-        self.side_total.set_markup(f"<b>{total}</b>")
+        self.side_e2h.set_markup(f"<b>{e2h_count:,}</b>")
+        self.side_h2e.set_markup(f"<b>{h2e_count:,}</b>")
+        self.side_total.set_markup(f"<b>{total:,}</b>")
 
     def auto_detect_enabled(self):
-        return not os.path.exists(AUTO_DETECT_OFF_MARKER)
-
-    def on_auto_detect_toggled(self, widget):
-        enabled = widget.get_active()
-        try:
-            os.makedirs(USER_DATA_DIR, exist_ok=True)
-            if enabled:
-                if os.path.exists(AUTO_DETECT_OFF_MARKER):
-                    os.remove(AUTO_DETECT_OFF_MARKER)
-            else:
-                with io.open(AUTO_DETECT_OFF_MARKER, "w", encoding="utf-8"):
-                    pass
-        except OSError:
-            return
-
-        self.set_status(
-            "✔ स्वतः भाषा पहचान चालू" if enabled else "स्वतः भाषा पहचान बंद"
-        )
+        return self._auto_detect_state
 
     def detect_input_language(self, text):
-        """v3.8.63 — देवनागरी या लैटिन, कौन अधिक है।"""
         devanagari = sum(1 for ch in text if "\u0900" <= ch <= "\u097F")
         latin = sum(1 for ch in text if "a" <= ch.lower() <= "z")
-
         total = devanagari + latin
         if total < 2:
             return None
-
         if devanagari / total >= 0.6:
             return "H2E"
         if latin / total >= 0.6:
@@ -1574,10 +1933,8 @@ class Dashboard(Gtk.Window):
         return None
 
     def apply_detected_direction(self, text):
-        """इनपुट की भाषा से दिशा तय करें (अगर बदलनी हो)।"""
         if not self.auto_detect_enabled():
             return
-
         detected = self.detect_input_language(text)
         if not detected or detected == self.direction:
             return
@@ -1595,7 +1952,6 @@ class Dashboard(Gtk.Window):
         )
 
     def retranslate_now(self):
-        """v3.8.54 — मोड बदलते ही मौजूदा पाठ का अनुवाद फिर से करें।"""
         try:
             if self.get_input_text().strip():
                 self.on_translate()
@@ -1610,18 +1966,21 @@ class Dashboard(Gtk.Window):
             "दिशा: " + ("Hindi → English" if self.direction == "H2E" else "English → Hindi")
         )
 
+    # ------------------------------------------------------------
+    # Input / Output Text Handling
+    # ------------------------------------------------------------
     def on_input_inserted(self, *_args):
-        """अक्षर जुड़ते ही रंग लगाएँ (idle में, ताकि buffer तैयार हो)।"""
         GLib.idle_add(self.apply_input_base_tag)
         return False
 
     def apply_input_base_tag(self):
-        """v3.9.3 — इनपुट के पूरे पाठ पर गहरा रंग (डार्क थीम में सफ़ेद-पर-सफ़ेद न हो)।"""
         try:
             buffer = self.input_view.get_buffer()
             tag = buffer.get_tag_table().lookup("base")
             if tag is None:
-                tag = buffer.create_tag("base", foreground="#172b4d")
+                tag = buffer.create_tag("base", foreground=self.text_foreground_hex())
+            else:
+                tag.set_property("foreground", self.text_foreground_hex())
             self.input_base_tag = tag
             buffer.apply_tag(tag, buffer.get_start_iter(), buffer.get_end_iter())
         except Exception:
@@ -1629,14 +1988,9 @@ class Dashboard(Gtk.Window):
 
     def on_input_changed(self, _buffer):
         self.update_input_counter()
-
-        # v3.9.2/3 — पाठ का रंग हर हाल में गहरा रहे
         self.apply_input_base_tag()
-
-        # v3.8.63 — भाषा अपने आप पहचानकर दिशा बदलें
         self.apply_detected_direction(self.get_input_text())
 
-        # v3.8.7 — 400ms रुकने पर अपने आप अनुवाद
         if getattr(self, "_auto_source", None):
             try:
                 GLib.source_remove(self._auto_source)
@@ -1651,14 +2005,10 @@ class Dashboard(Gtk.Window):
         return False
 
     def on_input_tab(self, _widget, event):
-        """v3.8.77 — इनपुट में Tab दबाने पर कर्सर बटनों पर जाए, पैराग्राफ न बने।"""
         if event.keyval not in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             return False
-
-        # Shift+Tab — GTK अपने आप पीछे ले जाए
         if event.state & Gdk.ModifierType.SHIFT_MASK:
             return False
-
         target = getattr(self, "btn_paste", None)
         if target is not None:
             target.grab_focus()
@@ -1666,12 +2016,10 @@ class Dashboard(Gtk.Window):
         return False
 
     def on_output_tab(self, _widget, event):
-        """v3.8.77 — परिणाम में Tab दबाने पर कर्सर Copy बटन पर जाए।"""
         if event.keyval not in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             return False
         if event.state & Gdk.ModifierType.SHIFT_MASK:
             return False
-
         target = getattr(self, "btn_copy", None)
         if target is not None:
             target.grab_focus()
@@ -1679,10 +2027,8 @@ class Dashboard(Gtk.Window):
         return False
 
     def on_input_area_press(self, _widget, event):
-        """सफ़ेद बॉक्स में कहीं भी क्लिक → वहीं cursor, सीधे लिखना शुरू (v3.8.13)।"""
         self.input_view.grab_focus()
         buffer = self.input_view.get_buffer()
-
         try:
             x, y = self.input_view.window_to_buffer_coords(
                 Gtk.TextWindowType.WIDGET, int(event.x), int(event.y)
@@ -1692,19 +2038,16 @@ class Dashboard(Gtk.Window):
                 found, text_iter = location
             else:
                 found, text_iter = False, None
-
             if found and text_iter is not None:
                 buffer.place_cursor(text_iter)
                 return False
         except Exception:
             pass
-
         buffer.place_cursor(buffer.get_end_iter())
         return False
 
     def refresh_placeholder(self, *_args):
         self.apply_input_base_tag()
-        """खोज/खाली होने पर placeholder दिखाएँ, टाइप करते ही छिपा दें।"""
         if not hasattr(self, "input_placeholder"):
             return False
         try:
@@ -1718,33 +2061,24 @@ class Dashboard(Gtk.Window):
     def update_input_counter(self):
         buffer = self.input_view.get_buffer()
         length = buffer.get_char_count()
-        self.input_counter.set_markup(f"<span size='small'>{length} / {MAX_CHARS}</span>")
+        self.input_counter.set_text(f"{length} / {MAX_CHARS}")
         self.refresh_placeholder()
 
     def update_output_counter(self):
         buffer = self.output_view.get_buffer()
         length = buffer.get_char_count()
-        self.output_counter.set_markup(f"<span size='small'>{length} / {MAX_CHARS}</span>")
+        self.output_counter.set_text(f"{length} / {MAX_CHARS}")
 
     def get_input_text(self):
         buffer = self.input_view.get_buffer()
         return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
 
     def find_unknown_spans(self, text, unknown_words):
-        """v3.8.72 — लाल करने वाले शब्दों की जगह (start, end)।
-
-        शुद्ध गणना — इसलिए बिना display के भी जाँची जा सकती है।
-        """
         if not text or not unknown_words:
             return []
-
-        lowered = {
-            word.strip().lower() for word in unknown_words if word and word.strip()
-        }
+        lowered = {w.strip().lower() for w in unknown_words if w and w.strip()}
         if not lowered:
             return []
-
-        # v3.11.2 — "Khushi-Khushi" जैसे जुड़े रूपों में भी लाल रंग लगे
         alternatives = "|".join(
             re.escape(word) for word in sorted(lowered, key=len, reverse=True)
         )
@@ -1752,18 +2086,18 @@ class Dashboard(Gtk.Window):
             r"(?<![\w\u0900-\u097F])(" + alternatives + r")(?![\w\u0900-\u097F])",
             re.IGNORECASE,
         )
-
         return [(match.start(), match.end()) for match in pattern.finditer(text)]
 
     def set_output_text(self, text, unknown_words=None):
-        """आउटपुट लिखें; dictionary में न मिले शब्द लाल रंग में (v3.8.9)।"""
+        self._last_unknown_words = list(unknown_words) if unknown_words else []
         buffer = self.output_view.get_buffer()
         buffer.set_text(text or "")
 
-        # v3.9.3 — पूरे पाठ पर गहरा रंग, वरना डार्क थीम में सफ़ेद-पर-सफ़ेद हो जाता है
         base = buffer.get_tag_table().lookup("base")
         if base is None:
-            base = buffer.create_tag("base", foreground="#172b4d")
+            base = buffer.create_tag("base", foreground=self.text_foreground_hex())
+        else:
+            base.set_property("foreground", self.text_foreground_hex())
         self.output_base_tag = base
         try:
             buffer.apply_tag(base, buffer.get_start_iter(), buffer.get_end_iter())
@@ -1771,14 +2105,18 @@ class Dashboard(Gtk.Window):
             pass
 
         spans = self.find_unknown_spans(text or "", unknown_words)
-
         if spans:
-            # tag हर बार इसी buffer से लें — भाषा बदलने पर buffer नया बनता है
             tag = buffer.get_tag_table().lookup("unknown")
             if tag is None:
-                tag = buffer.create_tag("unknown", foreground="#d00000", weight=700)
+                tag = self._create_unknown_tag(buffer)
+            else:
+                if self.dark_mode:
+                    tag.set_property("foreground", "#FCA5A5")
+                    tag.set_property("background", "#4C1D24")
+                else:
+                    tag.set_property("foreground", "#B91C1C")
+                    tag.set_property("background", "#FEE2E2")
             self.unknown_tag = tag
-
             try:
                 for start, end in spans:
                     buffer.apply_tag(
@@ -1791,24 +2129,21 @@ class Dashboard(Gtk.Window):
 
         self.update_output_counter()
 
+    # ------------------------------------------------------------
+    # Translation Worker
+    # ------------------------------------------------------------
     def on_translate(self, *_args):
-        """अनुवाद background thread में — टाइपिंग नहीं अटकती (v3.8.26)।"""
         text = self.get_input_text().strip()
-
-        # v3.8.66 — अतिरिक्त स्पेस हटाएँ चालू हो तो इनपुट भी साफ़ करें
-        if text and self.opt_space.get_active():
+        if text and self._opt_space_state:
             text = self.clean_spaces(text)
-
         if not text:
             self.set_status("पहले कुछ लिखें या Paste करें")
             return
-
         if len(text) > MAX_CHARS:
             self.set_status(f"पाठ {MAX_CHARS} अक्षरों से बड़ा है")
             return
 
         engine = h2e_engine if self.direction == "H2E" else e2h_engine
-
         self._translate_token = getattr(self, "_translate_token", 0) + 1
         token = self._translate_token
 
@@ -1820,7 +2155,6 @@ class Dashboard(Gtk.Window):
         ).start()
 
     def _translate_worker(self, text, engine, token):
-        """थ्रेड में इंजन चलाएँ (बिना global stdout/list रेस कंडीशन के); परिणाम UI थ्रेड को दें।"""
         try:
             if hasattr(engine, "translate_with_meta"):
                 result, unknown = engine.translate_with_meta(text)
@@ -1834,57 +2168,36 @@ class Dashboard(Gtk.Window):
         GLib.idle_add(self._apply_translation, result, unknown, error, token)
 
     def _apply_translation(self, result, unknown_words, error, token):
-        """UI थ्रेड में परिणाम (पुराने परिणाम छोड़ दें)।"""
         if token != getattr(self, "_translate_token", 0):
             return False
-
         if error:
             self.set_output_text("")
             self.set_status(f"त्रुटि: {error}")
             return False
-
         if not result:
             self.set_status("अनुवाद नहीं हो सका")
             return False
 
         result = self.apply_output_options(result)
-
         if os.path.exists(ONLINE_MARKER):
             unknown_words = []
 
         self.set_output_text(result, unknown_words)
-
         if unknown_words:
             self.set_status(
-                f"✔ अनुवाद तैयार — {len(unknown_words)} शब्द dictionary में नहीं हैं (लाल): "
+                f"✓ अनुवाद तैयार — {len(unknown_words)} शब्द dictionary में नहीं हैं (लाल): "
                 + ", ".join(unknown_words[:3])
             )
         else:
-            self.set_status("✔ अनुवाद तैयार")
-
+            self.set_status("✓ अनुवाद तैयार")
         return False
 
-    def on_options_toggled(self, _widget=None):
-        """v3.8.76 — विकल्पों की स्थिति सहेजें, ताकि शॉर्टकट भी वही मानें।"""
-        if text_options is None:
-            return
-        try:
-            text_options.set_capitalise(self.opt_cap.get_active())
-            text_options.set_spaces(self.opt_space.get_active())
-        except OSError:
-            return
-
-        # पहले से दिख रहा परिणाम भी नए विकल्पों से बदल जाए
-        self.retranslate_now()
-
-    # v3.8.66 — अतिरिक्त विकल्प असल में लागू हों
     SMALL_WORDS = {
         "of", "in", "the", "and", "to", "for", "a", "an", "on", "at", "by",
         "with", "from", "as", "or", "no", "s/o", "w/o", "d/o",
     }
 
     def clean_spaces(self, text):
-        """अतिरिक्त स्पेस हटाएँ — हर पंक्ति में एक ही स्पेस।"""
         lines = []
         for line in text.splitlines():
             line = " ".join(line.split())
@@ -1895,7 +2208,6 @@ class Dashboard(Gtk.Window):
         return "\n".join(lines)
 
     def auto_capitalise(self, text):
-        """हर शब्द का पहला अक्षर बड़ा (छोटे जोड़ने वाले शब्द छोड़कर)।"""
         out = []
         for line in text.splitlines():
             words = []
@@ -1914,24 +2226,25 @@ class Dashboard(Gtk.Window):
         return "\n".join(out)
 
     def apply_output_options(self, text):
-        """v3.8.76 — वही नियम जो इंजन (शॉर्टकट) में लगते हैं।"""
         if not text:
             return text
         if text_options is None:
-            if self.opt_space.get_active():
+            if self._opt_space_state:
                 text = self.clean_spaces(text)
-            if self.opt_cap.get_active():
+            if self._opt_cap_state:
                 text = self.auto_capitalise(text)
             return text
 
         return text_options.apply_options(
             text,
-            capitalise=self.opt_cap.get_active(),
-            spaces=self.opt_space.get_active(),
-            # v3.12.2 — अक्षर-आकार का फ़ैसला इंजन कर चुका; यहाँ दोबारा न गिराएँ
+            capitalise=self._opt_cap_state,
+            spaces=self._opt_space_state,
             lower_when_off=False,
         )
 
+    # ------------------------------------------------------------
+    # Actions (Copy, Paste, Clear, Swap, Print, Save)
+    # ------------------------------------------------------------
     def on_copy(self, *_args):
         buffer = self.output_view.get_buffer()
         text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
@@ -1941,22 +2254,20 @@ class Dashboard(Gtk.Window):
         clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         clipboard.set_text(text, -1)
         clipboard.store()
-        self.set_status("✔ परिणाम clipboard में कॉपी हो गया")
+        self.set_status("✓ परिणाम clipboard में कॉपी हो गया")
 
     def on_paste(self, *_args):
-        """पेस्ट से पहले इनपुट और परिणाम अपने आप साफ़ (v3.8.10)।"""
         clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         text = clipboard.wait_for_text() or ""
         if not text.strip():
             self.set_status("clipboard खाली है")
             return
-
         self.output_view.get_buffer().set_text("")
         self.input_view.get_buffer().set_text(text)
         self.input_view.get_buffer().place_cursor(
             self.input_view.get_buffer().get_end_iter()
         )
-        self.set_status("✔ clipboard से आ गया")
+        self.set_status("✓ clipboard से आ गया")
 
     def on_clear(self, *_args):
         self.input_view.get_buffer().set_text("")
@@ -2072,16 +2383,59 @@ class Dashboard(Gtk.Window):
             try:
                 with io.open(path, "w", encoding="utf-8") as fh:
                     fh.write(text)
-                self.set_status(f"✔ सहेजा गया: {os.path.basename(path)}")
+                self.set_status(f"✓ सहेजा गया: {os.path.basename(path)}")
             except OSError as exc:
                 self.set_status(f"सहेजा नहीं जा सका: {exc}")
 
         chooser.destroy()
 
-    # ---------------- dictionary side panel ----------------
-    # (v3.5.0 — शब्द विवरण का फ़ॉर्म हटा दिया; सारा काम Manager window में)
+    # ------------------------------------------------------------
+    # UI Rebuild (Language / Theme change)
+    # ------------------------------------------------------------
+    def rebuild_ui(self):
+        input_text = self.get_input_text()
+        buffer = self.output_view.get_buffer()
+        output_text = buffer.get_text(
+            buffer.get_start_iter(), buffer.get_end_iter(), True
+        )
+        unknown_words = list(self._last_unknown_words)
 
-    # ---------------- dialogs ----------------
+        self.remove(self.outer)
+        self.build_ui()
+        self.show_all()
+
+        self.input_view.get_buffer().set_text(input_text)
+        self.set_output_text(output_text, unknown_words)
+        self.refresh_online_state()
+        self.reload_dictionary()
+        self.tick_clock()
+
+    def on_language_selected(self, widget, code):
+        if not widget.get_active() or code == self.lang:
+            return
+        popover = getattr(self, "_lang_popover", None)
+        if popover is not None:
+            popover.popdown()
+        if not save_language(code):
+            self.set_status("भाषा सहेजी नहीं जा सकी")
+            return
+        self.lang = code
+        GLib.idle_add(self.apply_language_change, code)
+
+    def apply_language_change(self, code):
+        try:
+            self.rebuild_ui()
+            self.set_status(
+                "✓ भाषा हिन्दी में बदल दी गई" if code == "hi"
+                else "✓ Language changed to English"
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.set_status(f"भाषा बदलने में समस्या: {exc}")
+        return False
+
+    # ------------------------------------------------------------
+    # Help / Tips / Proper Use / About & Feedback Dialogs
+    # ------------------------------------------------------------
     def simple_dialog(self, title, body):
         dialog = Gtk.MessageDialog(
             transient_for=self, modal=True,
@@ -2092,56 +2446,22 @@ class Dashboard(Gtk.Window):
         dialog.run()
         dialog.destroy()
 
-    def rebuild_ui(self):
-        """भाषा बदलने पर पूरी UI दोबारा बनाएँ (लिखा हुआ पाठ सुरक्षित)।"""
-        input_text = self.get_input_text()
-        buffer = self.output_view.get_buffer()
-        output_text = buffer.get_text(
-            buffer.get_start_iter(), buffer.get_end_iter(), True
+    def help_and_about_text(self):
+        """Quick Tips + Proper Use + About + Keyboard Shortcuts एक ही साफ विंडो में।"""
+        tips_block = (
+            f"{self.t('tips_title')}:\n"
+            f"  ✓ {self.t('tip1')}\n"
+            f"  ✓ {self.t('tip2')}\n"
+            f"  ✓ {self.t('tip3')}\n\n"
+            f"{self.t('usage_title')}:\n"
+            f"  {self.t('usage_text')}\n\n"
+            "────────────────────────────────────────\n\n"
         )
 
-        self.remove(self.outer)
-        self.build_ui()
-        self.show_all()
-
-        self.input_view.get_buffer().set_text(input_text)
-        self.set_output_text(output_text)
-        self.refresh_online_state()
-
-    def on_language_selected(self, widget, code):
-        """चुनते ही भाषा बदल जाए।"""
-        if not widget.get_active() or code == self.lang:
-            return
-
-        popover = getattr(self, "_settings_popover", None)
-        if popover is not None:
-            popover.popdown()
-
-        if not save_language(code):
-            self.set_status("भाषा सहेजी नहीं जा सकी")
-            return
-
-        self.lang = code
-        GLib.idle_add(self.apply_language_change, code)
-
-    def apply_language_change(self, code):
-        """UI दोबारा बनाएँ — idle में, ताकि popover बंद होने के बाद हो।"""
-        try:
-            self.rebuild_ui()
-            self.set_status(
-                "✔ भाषा हिन्दी में बदल दी गई" if code == "hi"
-                else "✔ Language changed to English"
-            )
-        except Exception as exc:  # noqa: BLE001
-            self.set_status(f"भाषा बदलने में समस्या: {exc}")
-        return False
-
-    def about_text(self):
-        """About में दिखने वाली पूरी जानकारी (भाषा के अनुसार)।"""
         if self.lang == "hi":
-            return (
+            return tips_block + (
                 f"DM Office Translator — संस्करण {APP_VERSION}\n"
-                + f"{OFFICE_NAME or self.t('office_default')}\n\n"
+                f"{OFFICE_NAME or self.t('office_default')}\n\n"
                 "यह उपकरण सरकारी कार्यालयों में हिन्दी ↔ अंग्रेज़ी अनुवाद के लिए बनाया गया है।\n"
                 "dictionary पहले देखी जाती है, बचे शब्दों का लिप्यांतरण होता है, और Online mode\n"
                 "में पूरा अनुवाद Google/MyMemory से आता है।\n\n"
@@ -2149,9 +2469,6 @@ class Dashboard(Gtk.Window):
                 "  • Alt + Space — English → Hindi\n"
                 "  • Alt + H — Hindi → English\n"
                 "  • Alt + T — Online mode चालू/बंद\n\n"
-                "क्यों उपयोगी हैं:\n"
-                "  किसी भी ऐप में पाठ चुनें → शॉर्टकट दबाएँ → अनुवाद वापस clipboard में आ जाता है\n"
-                "  → Ctrl+V से वहीं चिपका दें। टाइपिंग रुकनी नहीं पड़ती।\n\n"
                 "शॉर्टकट काम न करें तो: dm-office-tools-shortcuts\n\n"
                 "फ़ाइलें:\n"
                 f"  dictionary : {os.path.join(USER_DATA_DIR, 'dictionary')}\n"
@@ -2160,9 +2477,9 @@ class Dashboard(Gtk.Window):
                 f"सुझाव/शिकायत : {GITHUB_ISSUES_URL}"
             )
 
-        return (
+        return tips_block + (
             f"DM Office Translator — version {APP_VERSION}\n"
-            + f"{OFFICE_NAME or self.t('office_default')}\n\n"
+            f"{OFFICE_NAME or self.t('office_default')}\n\n"
             "This tool is built for Hindi <-> English translation in government offices.\n"
             "The dictionary is checked first, remaining words are transliterated, and in Online\n"
             "mode the whole text is translated through Google/MyMemory.\n\n"
@@ -2170,9 +2487,6 @@ class Dashboard(Gtk.Window):
             "  • Alt + Space — English → Hindi\n"
             "  • Alt + H — Hindi → English\n"
             "  • Alt + T — Online mode on/off\n\n"
-            "Why they help:\n"
-            "  Select text in any app → press the shortcut → the translation returns to the\n"
-            "  clipboard → paste it with Ctrl+V. You never leave what you are typing.\n\n"
             "If the shortcuts stop working: dm-office-tools-shortcuts\n\n"
             "Files:\n"
             f"  dictionary : {os.path.join(USER_DATA_DIR, 'dictionary')}\n"
@@ -2182,27 +2496,25 @@ class Dashboard(Gtk.Window):
         )
 
     def show_text_window(self, title, body, url=None, url_label=None):
-        """पढ़ने योग्य लंबा संदेश — scroll के साथ।"""
         dialog = Gtk.Dialog(title=title, transient_for=self, modal=True)
-        dialog.set_default_size(680, 520)
+        dialog.set_default_size(680, 540)
         dialog.add_button("बंद करें / Close", Gtk.ResponseType.CLOSE)
 
         box = dialog.get_content_area()
-        box.set_border_width(12)
+        box.set_border_width(14)
 
         scroller = Gtk.ScrolledWindow()
+        scroller.get_style_context().add_class("editor-frame")
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_border_width(2)
 
         view = Gtk.TextView()
         view.set_editable(False)
         view.set_cursor_visible(False)
-        # v3.8.69 — किनारों से चिपका न रहे, लंबे शब्द भी कटें नहीं
         view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         view.set_left_margin(14)
         view.set_right_margin(14)
-        view.set_top_margin(10)
-        view.set_bottom_margin(10)
+        view.set_top_margin(12)
+        view.set_bottom_margin(12)
         view.set_pixels_above_lines(2)
         view.set_pixels_below_lines(2)
         view.get_buffer().set_text(body)
@@ -2210,17 +2522,16 @@ class Dashboard(Gtk.Window):
         box.pack_start(scroller, True, True, 0)
 
         if url:
-            open_button = Gtk.Button(label=url_label or url)
-            open_button.get_style_context().add_class("grad-blue")
-            open_button.connect("clicked", lambda *_: self.open_url(url))
-            box.pack_start(open_button, False, False, 6)
+            open_button = self.icon_button(
+                url_label or url, lambda *_: self.open_url(url), css_class="primary-btn"
+            )
+            box.pack_start(open_button, False, False, 8)
 
         dialog.show_all()
         dialog.run()
         dialog.destroy()
 
     def open_url(self, url):
-        """ब्राउज़र में खोलें।"""
         try:
             if Gtk.show_uri_on_window(self, url, Gdk.CURRENT_TIME):
                 return True
@@ -2233,17 +2544,17 @@ class Dashboard(Gtk.Window):
             self.set_status(f"ब्राउज़र नहीं खुला: {url}")
             return False
 
-    def on_about(self, *_args):
-        """About — पूरी जानकारी एक जगह (शॉर्टकट सहित)।"""
+    def on_help_dialog(self, *_args):
+        """Help — Quick Tips, Proper Use और About/Shortcuts की पूरी जानकारी।"""
         self.show_text_window(
-            "DM Office Translator",
-            self.about_text(),
+            "Help & About — DM Office Translator",
+            self.help_and_about_text(),
             url=GITHUB_URL,
             url_label="GitHub पर खोलें / Open GitHub",
         )
 
-    def on_help(self, *_args):
-        """Help — फ़ीडबैक के लिए GitHub Issues खोलें।"""
+    def on_help_feedback(self, *_args):
+        """Feedback — सुझाव के लिए GitHub Issues खोलें।"""
         self.open_url(GITHUB_ISSUES_URL)
         self.simple_dialog(
             "Feedback / सुझाव-प्रतिक्रिया",
@@ -2251,7 +2562,7 @@ class Dashboard(Gtk.Window):
                 "फ़ीडबैक, सुझाव या समस्या के लिए GitHub Issues खोल दिया गया है:\n"
                 f"{GITHUB_ISSUES_URL}\n\n"
                 "वहाँ लिखें कि क्या समस्या आई — हम मिलकर उसका समाधान करेंगे।\n\n"
-                "शॉर्टकट की जानकारी के लिए About (जानकारी) देखें।"
+                "त्वरित सुझाव और शॉर्टकट की जानकारी के लिए Help (?) आइकन देखें।"
             ),
         )
 
@@ -2261,7 +2572,6 @@ ERROR_LOG = os.path.join(USER_DATA_DIR, "last_error.log")
 
 
 def raise_existing_window():
-    """पहले से खुली window सामने लाएँ (wmctrl/xdotool)।"""
     import subprocess
 
     for command in (
@@ -2277,13 +2587,6 @@ def raise_existing_window():
 
 
 def acquire_single_instance():
-    """दूसरी प्रति न खुले — lock फ़ाइल ले लें।
-
-    लौटाता है:
-      • file handle — lock मिल गया (पहली प्रति)
-      • None        — दूसरी प्रति पहले से चल रही है (BlockingIOError)
-      • True        — lock फ़ाइल नहीं बन सकी (permission/FS error), ऐप फिर भी खुलेगा
-    """
     import fcntl
 
     handle = None
@@ -2304,11 +2607,9 @@ def acquire_single_instance():
 
 
 def log_and_show_error(exc):
-    """त्रुटि को log में लिखें और स्क्रीन पर भी दिखाएँ।"""
     import traceback
 
     details = traceback.format_exc()
-
     try:
         os.makedirs(USER_DATA_DIR, exist_ok=True)
         with io.open(ERROR_LOG, "a", encoding="utf-8") as fh:
@@ -2338,7 +2639,6 @@ def main():
         print(f"DM Office Translator {APP_VERSION}")
         return
 
-    # v3.8.24 — पहले से खुला है तो नई window न खोलें, वही सामने लाएँ
     lock_handle = acquire_single_instance()
     if lock_handle is None:
         raise_existing_window()
@@ -2352,7 +2652,7 @@ def main():
         app.refresh_placeholder()
         app.refresh_online_state()
         Gtk.main()
-    except Exception as exc:  # noqa: BLE001 — कारण दिखाना ज़रूरी है
+    except Exception as exc:  # noqa: BLE001
         log_and_show_error(exc)
         sys.exit(1)
 
