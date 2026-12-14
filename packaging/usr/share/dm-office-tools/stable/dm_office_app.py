@@ -266,24 +266,33 @@ def save_language(lang):
 
 
 def detect_system_dark():
-    """v3.14.9 — सिस्टम (GNOME) की असली थीम देखें, अपनी नहीं।"""
+    """v3.14.10 — सिस्टम की असली पसंद: पहले GNOME का color-scheme, फिर थीम का नाम।
+
+    ऐप खुद `gtk-theme-name` / `prefer-dark-theme` बदलता है, इसलिए उन्हीं से पूछना
+    गलत था — तब वह अपनी ही सेटिंग पढ़ता था।
+    """
+    try:
+        from gi.repository import Gio
+
+        source = Gio.Settings.new("org.gnome.desktop.interface")
+        scheme = (source.get_string("color-scheme") or "").strip().lower()
+        if scheme == "prefer-dark":
+            return True
+        if scheme == "prefer-light":
+            return False
+        theme = (source.get_string("gtk-theme-name") or "").strip().lower()
+        if theme:
+            return "dark" in theme
+    except Exception:
+        pass
+
     try:
         settings = Gtk.Settings.get_default()
-        if settings is None:
-            return False
-        theme = (settings.get_property("gtk-theme-name") or "").lower()
-        if "dark" in theme:
-            return True
-        # फ़ॉलबैक: GNOME का रंग-भेद (color-scheme prefer-dark)
-        try:
-            interface = settings.get_property("gtk-application-prefer-dark-theme")
-            if interface is not None:
-                return bool(interface)
-        except Exception:
-            pass
-        return False
+        if settings is not None:
+            return "dark" in (settings.get_property("gtk-theme-name") or "").lower()
     except Exception:
-        return False
+        pass
+    return False
 
 
 def current_theme():
@@ -516,7 +525,15 @@ radiobutton.seg-btn:hover {{
     background-color: {c["btn_hover"]};
 }}
 radiobutton.seg-btn:checked {{
+    background-image: none;
     background-color: {c["seg_active_bg"]};
+    color: {c["seg_active_text"]};
+    border: 1px solid {c["seg_active_bg"]};
+    font-weight: 700;
+}}
+
+/* v3.14.10 — चुने हुए विकल्प पर नीली रेखा, ताकि डार्क में भी साफ़ दिखे */
+radiobutton.seg-btn:checked label {{
     color: {c["seg_active_text"]};
     font-weight: 700;
 }}
@@ -772,8 +789,13 @@ class Dashboard(Gtk.Window):
             except Exception:
                 pass
 
+        self._system_watch = None
         self.direction = "E2H"
         self.lang = current_language()
+        try:
+            self.watch_system_theme()   # v3.14.10
+        except Exception:
+            pass
 
         # v3.14.9 — सिस्टम की थीम अपनी CSS लगाने से पहले पढ़ लें
         self.theme_mode = current_theme()
@@ -818,8 +840,9 @@ class Dashboard(Gtk.Window):
     def apply_theme_css(self):
         try:
             gtk_settings = Gtk.Settings.get_default()
-            # v3.14.9 — System मोड में GTK को छेड़ते नहीं, वरना सिस्टम की थीम पता नहीं चलती
-            if gtk_settings is not None and getattr(self, "theme_mode", "light") != "system":
+            # v3.14.10 — System मोड में भी GTK वही रंग ले, जो हमारी CSS ने चुना है,
+            # वरना कुछ हिस्से डार्क और कुछ लाइट रह जाते हैं।
+            if gtk_settings is not None:
                 gtk_settings.set_property("gtk-application-prefer-dark-theme", self.dark_mode)
                 gtk_settings.set_property("gtk-theme-name", "Adwaita")
         except Exception:
@@ -1218,6 +1241,28 @@ class Dashboard(Gtk.Window):
                 pass
         self.retranslate_now()
 
+    def watch_system_theme(self):
+        """v3.14.10 — System मोड में सिस्टम थीम बदलते ही ऐप भी बदले।"""
+        if self._system_watch is not None:
+            return
+        try:
+            from gi.repository import Gio
+
+            source = Gio.Settings.new("org.gnome.desktop.interface")
+            source.connect("changed::color-scheme", self._on_system_theme_changed)
+            source.connect("changed::gtk-theme-name", self._on_system_theme_changed)
+            self._system_watch = source
+        except Exception:
+            self._system_watch = None
+
+    def _on_system_theme_changed(self, *_args):
+        if getattr(self, "theme_mode", "light") != "system":
+            return
+        self._system_dark = detect_system_dark()
+        if self._system_dark != self.dark_mode:
+            self.set_dark_mode(self._system_dark, "system")
+        return False
+
     def _detect_system_dark(self):
         """v3.14.9 — पहले याद रखा सिस्टम मान, वरना अभी पढ़ें।"""
         value = getattr(self, "_system_dark", None)
@@ -1230,7 +1275,11 @@ class Dashboard(Gtk.Window):
         if isinstance(mode, bool):
             mode = "dark" if mode else "light"
 
-        is_dark = self._detect_system_dark() if mode == "system" else (mode == "dark")
+        if mode == "system":
+            self._system_dark = detect_system_dark()   # v3.14.10 — हर बार ताज़ा
+            is_dark = self._system_dark
+        else:
+            is_dark = mode == "dark"
         self.theme_mode = mode
 
         if is_dark == self.dark_mode and mode == getattr(self, "_applied_mode", None):
