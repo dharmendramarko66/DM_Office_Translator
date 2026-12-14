@@ -45,7 +45,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.13.3"
+    APP_VERSION = "3.13.4"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -1019,6 +1019,16 @@ def translate_with_meta(text):
         if any(ch.isdigit() for ch in word_part):
             continue
         if not re.search(r"[a-zA-Z]", word_part):
+            continue
+
+        # v3.13.4 — छोटे सब-कैपITAL संक्षेप (FIR, IPC, BNS, WP) ऑनलाइन मोड में भी
+        # जैसे हैं वैसे रहें (पहले Google उन्हें "फिर" जैसा बदल देता था)।
+        stripped_word = word_part.strip()
+        if (
+            2 <= len(stripped_word) <= 4
+            and stripped_word.isalpha()
+            and stripped_word.isupper()
+        ):
             continue
 
         pending.append(word_part)

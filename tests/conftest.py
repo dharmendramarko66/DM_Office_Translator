@@ -72,3 +72,42 @@ def isolate_user_modes(monkeypatch, tmp_path):
             monkeypatch.setattr(
                 module, "USER_DATA_DIR", str(tmp_path), raising=False
             )
+
+    # v3.13.4 — सीधे import किए गए modules भी user की settings से अलग रहें।
+    # (test_h2e_rules.py `importorskip("hindi_to_english_hybrid")` करता है,
+    #  इसलिए वहाँ ऊपर वाला fixture लागू नहीं होता था।)
+    for module_name in (
+        "hindi_to_english_hybrid",
+        "english_to_hindi_hybrid",
+        "text_options",
+        "dict_block",
+    ):
+        module = sys.modules.get(module_name)
+        if module is None:
+            continue
+
+        monkeypatch.setattr(module, "USER_DATA_DIR", str(tmp_path), raising=False)
+        if hasattr(module, "USER_DICT_DIR"):
+            monkeypatch.setattr(
+                module, "USER_DICT_DIR", str(tmp_path / "dictionary"), raising=False
+            )
+        if hasattr(module, "SYSTEM_DICT_DIR"):
+            monkeypatch.setattr(
+                module, "SYSTEM_DICT_DIR", str(tmp_path / "no_system"), raising=False
+            )
+        if hasattr(module, "BLOCK_FILE"):
+            monkeypatch.setattr(
+                module, "BLOCK_FILE", str(tmp_path / "blocked_words.txt"), raising=False
+            )
+        if hasattr(module, "CAP_OFF_MARKER"):
+            monkeypatch.setattr(
+                module, "CAP_OFF_MARKER", str(tmp_path / "option_cap_off"), raising=False
+            )
+        if hasattr(module, "SPACE_OFF_MARKER"):
+            monkeypatch.setattr(
+                module, "SPACE_OFF_MARKER", str(tmp_path / "option_space_off"), raising=False
+            )
+        cache = getattr(module, "_LOAD_CACHE", None)
+        if isinstance(cache, dict):
+            cache["signature"] = None
+            cache["value"] = None

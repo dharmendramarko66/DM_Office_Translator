@@ -1,3 +1,15 @@
+## [3.13.4] — 2026-12-14
+
+### Fixed
+- **टेस्ट अब मशीन की settings से आज़ाद हैं:** `conftest.py` में सीधे import किए गए
+  modules (`hindi_to_english_hybrid`, `english_to_hindi_hybrid`, `text_options`, `dict_block`)
+  के `USER_DATA_DIR` / `USER_DICT_DIR` / `BLOCK_FILE` / `CAP_OFF_MARKER` भी हर टेस्ट के लिए
+  temp directory पर जाते हैं। इसलिए उपयोगकर्ता की भरी dictionary या बंद कैपिटलाइजेशन अब
+  टेस्ट को गिरा नहीं सकते।
+- **संक्षेप ऑनलाइन मोड में भी सुरक्षित:** `translate()` अब 2–4 अक्षर के सब-कैपITAL संक्षेप
+  (FIR, IPC, BNS, WP) को Google को नहीं भेजता — पहले वे `फिर` जैसे बदल जाते थे।
+- **दो टेस्ट जान-बूझकर ऑफ़लाइन चलते हैं** (`_force_offline`) ताकि नतीजा हर मशीन पर एक जैसा रहे।
+
 ## v3.13.3 (2026-12-14)
 
 ### गंभीर बगफिक्स (Bug Fixes)

@@ -118,6 +118,13 @@ def _temp_dict(tmp_path, monkeypatch, lines):
     e2h._LOAD_CACHE["value"] = None
 
 
+def _force_offline(monkeypatch):
+    """v3.13.4 — टेस्ट हमेशा ऑफ़लाइन चलें (मशीन पर Google उपलब्ध हो तो भी)।"""
+    monkeypatch.setattr(e2h, "offline_only_mode", lambda: True, raising=False)
+    monkeypatch.setattr(e2h, "dict_online_mode", lambda: False, raising=False)
+    monkeypatch.setattr(e2h, "online_transliteration_enabled", lambda: False, raising=False)
+
+
 def test_correction_needs_word_boundary():
     assert e2h.e2h_offline_transliterate_word("bharat") == "भारत"
     assert e2h.e2h_offline_transliterate_word("bharatpur") == "भरतपुर"
@@ -131,6 +138,7 @@ def test_dict_hit_vs_fallback(tmp_path, monkeypatch):
 
 def test_blocked_key_is_case_insensitive(tmp_path, monkeypatch):
     _temp_dict(tmp_path, monkeypatch, "Dixit=दीक्षित\n")
+    _force_offline(monkeypatch)
 
     dict_block.block("E2H", "Dixit")                 # जैसा टाइप किया
     e2h._LOAD_CACHE["signature"] = None
@@ -148,6 +156,7 @@ def test_gh_default_is_ga():
 
 def test_acronyms_stay_latin(tmp_path, monkeypatch):
     _temp_dict(tmp_path, monkeypatch, "")
+    _force_offline(monkeypatch)
     assert e2h.translate("FIR") == "FIR"
     assert e2h.translate("IPC") == "IPC"
     assert e2h.translate("WP") == "WP"
