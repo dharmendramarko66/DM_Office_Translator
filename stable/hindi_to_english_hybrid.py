@@ -30,6 +30,7 @@ except ImportError:  # pragma: no cover
     text_options = None
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 
@@ -44,7 +45,7 @@ except ImportError:  # सीधे चलाने पर (script के जि
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.13.2"
+    APP_VERSION = "3.13.3"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -70,8 +71,22 @@ english_pattern = re.compile(r"[a-zA-Z]")
 punctuation_pattern = re.compile(r"[,.:;()/-]+")
 
 # HTTP Session बनाना और डायनेमिक User-Agent सेट करना
-session = requests.Session()
-session.headers.update({"User-Agent": f"SOHT-H2E/{APP_VERSION}"})
+_DEFAULT_SESSION = requests.Session()
+_DEFAULT_SESSION.headers.update({"User-Agent": f"SOHT-H2E/{APP_VERSION}"})
+session = _DEFAULT_SESSION
+_THREAD_LOCAL = threading.local()
+
+
+def _get_session():
+    """थ्रेड-सेफ़ HTTP Session (टेस्ट में monkeypatched `session` का सम्मान करता है)।"""
+    if session is not _DEFAULT_SESSION:
+        return session
+    local_session = getattr(_THREAD_LOCAL, "session", None)
+    if local_session is None:
+        local_session = requests.Session()
+        local_session.headers.update({"User-Agent": f"SOHT-H2E/{APP_VERSION}"})
+        _THREAD_LOCAL.session = local_session
+    return local_session
 
 # Google Translate 429/failure के बाद इसी process में
 # दोबारा धीमी network request न करें।
@@ -632,7 +647,7 @@ def _read_dictionary_file(path):
     entries = {}
 
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:
             for line in fh:
                 line = line.strip()
 
@@ -749,15 +764,14 @@ def load_dictionary(dict_dirs=None):
 # Main translation flow
 # ---------------------------------------------------------
 
-def translate(text):
-    """मुख्य अनुवाद pipeline — clipboard I/O से मुक्त, ताकि
-    tests इसे बिना clipboard के चला सकें।"""
-    # NOTE: यह function module-level flag को update करता है —
-    # `global` घोषणा ज़रूरी है, वरना Python इसे local समझ लेता
-    # है और पहली पढ़ाई पर UnboundLocalError आता है।
+def translate_with_meta(text):
+    """थ्रेड-सेफ़ अनुवाद pipeline — (result, unknown_words) लौटाता है (v3.13.3)।"""
     global google_temporarily_disabled
 
-    LAST_UNKNOWN_WORDS.clear()
+    unknown_words = []
+    # v3.13.3 — Cooldown ख़त्म होने पर GUI सेशन में Google फिर से चालू हो जाए
+    if google_temporarily_disabled and not google_cooldown_active():
+        google_temporarily_disabled = False
 
     # v3.8.53 — Online mode (Alt+T) पर ऑफलाइन-ओनली अपने आप बंद
     if transliteration_mode() and offline_only_mode():
@@ -776,7 +790,7 @@ def translate(text):
 
     if not text or not text.strip():
         print("Clipboard is empty or contains only whitespace.")
-        return None
+        return None, unknown_words
 
     # v2.0.12 — "Online mode" (पहले transliteration mode): dictionary
     # पूरी तरह skip करके पूरा text Google से translate किया जाता है।
@@ -896,7 +910,7 @@ def translate(text):
             for attempt in (1, 2):  # पहली request अक्सर slow/timeout होती है
                 try:
                     translated, _provider = translation_providers.translate(
-                        core, "hi", "en", session=session, timeout=ONLINE_TIMEOUT
+                        core, "hi", "en", session=_get_session(), timeout=ONLINE_TIMEOUT
                     )
                     break
                 except translation_providers.TranslationUnavailable as exc:
@@ -971,7 +985,7 @@ def translate(text):
             for word in transliterated.split():
                 clean = word.strip(".,;:!?()[]\"'")
                 if clean and re.search(r"[A-Za-z]", clean):
-                    LAST_UNKNOWN_WORDS.append(clean)
+                    unknown_words.append(clean)
             final_parts.append(transliterated)
         else:
             final_parts.append(value)
@@ -989,6 +1003,13 @@ def translate(text):
             result, lower_when_off=not skip_dictionary, keep_caps=keep_caps
         )
 
+    return result, unknown_words
+
+
+def translate(text):
+    """मुख्य अनुवाद pipeline — backward-compatible wrapper।"""
+    result, unknown_words = translate_with_meta(text)
+    LAST_UNKNOWN_WORDS[:] = unknown_words
     return result
 
 

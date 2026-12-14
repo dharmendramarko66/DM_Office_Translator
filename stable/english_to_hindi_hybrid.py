@@ -45,7 +45,7 @@ except ImportError:  # सीधे चलाने पर
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.13.2"
+    APP_VERSION = "3.13.3"
 
 # ---------------------------------------------------------
 # Paths / configuration
@@ -218,7 +218,7 @@ def _read_dictionary_file(path):
     entries = {}
 
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:
             for line in fh:
                 line = line.strip()
 
@@ -934,10 +934,9 @@ def formal_register(text):
     return text
 
 
-def translate(text):
-    """मुख्य अनुवाद pipeline — clipboard I/O से मुक्त, ताकि
-    tests इसे बिना clipboard के चला सकें।"""
-    LAST_UNKNOWN_WORDS.clear()
+def translate_with_meta(text):
+    """थ्रेड-सेफ़ अनुवाद pipeline — (result, unknown_words) लौटाता है (v3.13.3)।"""
+    unknown_words = []
 
     # v3.8.53 — Online mode (Alt+T) का मतलब है "अभी ऑनलाइन अनुवाद चाहिए"।
     # तब ऑफलाइन-ओनली अपने आप बंद हो जाता है, वरना Google कभी नहीं चलता।
@@ -957,7 +956,7 @@ def translate(text):
 
     if not text or not text.strip():
         print("Clipboard is empty or contains only whitespace.")
-        return None
+        return None, unknown_words
 
     # v3.0.0 — "Online mode" (Alt+T): dictionary पूरी तरह skip करके
     # पूरा text Google Translate से English → Hindi बदला जाता है।
@@ -976,7 +975,7 @@ def translate(text):
             if translated:
                 # v3.11.1 — providers कभी-कभी अंत में " -" या बुलेट जोड़ देते हैं
                 translated = translated.strip().strip("-–—•*").strip()
-                return formal_register(translated)
+                return formal_register(translated), unknown_words
 
         print(
             "[सूचना] Google उपलब्ध नहीं — offline phonetic "
@@ -1110,7 +1109,7 @@ def translate(text):
         if cache_key in transliteration_cache:
             produced = fix_final_a(word_part, transliteration_cache[cache_key])
             if re.search(r"[\u0900-\u097F]", produced):
-                LAST_UNKNOWN_WORDS.append(produced.strip())
+                unknown_words.append(produced.strip())
             final_tokens.append(produced + punctuation_part)
             continue
 
@@ -1119,7 +1118,7 @@ def translate(text):
             word_part
         )
         if re.search(r"[\u0900-\u097F]", transliteration_cache[cache_key]):
-            LAST_UNKNOWN_WORDS.append(transliteration_cache[cache_key].strip())
+            unknown_words.append(transliteration_cache[cache_key].strip())
         final_tokens.append(
             transliteration_cache[cache_key] + punctuation_part
         )
@@ -1144,7 +1143,14 @@ def translate(text):
     final = formal_register(result)
     if text_options is not None:
         final = text_options.apply_options(final)
-    return final
+    return final, unknown_words
+
+
+def translate(text):
+    """मुख्य अनुवाद pipeline — backward-compatible wrapper।"""
+    result, unknown_words = translate_with_meta(text)
+    LAST_UNKNOWN_WORDS[:] = unknown_words
+    return result
 
 
 def main():

@@ -1,3 +1,23 @@
+## v3.13.3 (2026-12-14)
+
+### गंभीर बगफिक्स (Bug Fixes)
+- **Print फ़ीचर ठीक किया गया (`dm_office_app.py`)**: `begin-print` और `draw-page` में `PangoCairo` व `context.get_cairo_context()` के साथ मल्टी-पेज प्रिंटिंग जोड़ी गई।
+- **Pango Markup सुरक्षा (`dm_office_app.py`)**: `set_status()` में `GLib.markup_escape_text()` जोड़ा गया ताकि `&` या `<` (जैसे `S&T`, `R&B`) से स्टेटस बार न टूटे।
+- **थ्रेड-सेफ़्टी व Google Cooldown रिकवरी (`dm_office_app.py`, `english_to_hindi_hybrid.py`, `hindi_to_english_hybrid.py`)**:
+  - असुरक्षित `contextlib.redirect_stdout` हटाकर थ्रेड-सेफ़ `translate_with_meta()` जोड़ा गया।
+  - `hindi_to_english_hybrid.py` में प्रति-थ्रेड `requests.Session()` (`threading.local`) और cooldown समाप्ति पर `google_temporarily_disabled` का स्वतः रीसेट जोड़ा गया।
+  - `acquire_single_instance()` में केवल `BlockingIOError` पर ही "पहले से खुला है" माना जाएगा।
+- **MyMemory कोटा चेतावनी और लंबे टेक्स्ट Chunking (`translation_providers.py`)**: HTTP 200 पर आने वाले `MYMEMORY WARNING` और गैर-200 `responseStatus` को अस्वीकार किया गया; लंबे टेक्स्ट के लिए सुरक्षित chunking जोड़ी गई।
+- **डिक्शनरी सुरक्षा व Atomic I/O (`smart_dictionary_manager.py`, `dictionary_mirror.py`, `dict_block.py`)**:
+  - `utf-8-sig` को `utf-8` से पहले रखा गया (BOM सुरक्षा)।
+  - `write_pairs()` में `os.replace()` से पहले temp फ़ाइल सत्यापन और न्यूलाइन/`=` जाँच जोड़ी गई।
+  - `save_categories()`, `restore_backup()` और `dict_block.save_blocked()` को atomic बनाया गया, तथा बैकअप/रिस्टोर में `blocked_words.txt` शामिल किया गया।
+- **Debian पैकेजिंग और CI (`postrm`, `postinst`, `build-deb.sh`, `control`, `apply-update.sh`, `ci.yml`)**:
+  - `postrm` अब केवल `remove|purge` पर चलता है और GVariant सूची सुरक्षित रूप से बनाता है (`@as []` सहित)।
+  - `postinst` गैर-GNOME/headless सिस्टम पर शॉर्टकट न मिलने पर `apt install` फेल नहीं करेगा।
+  - `dm-office-tools-shortcuts` और `dm-office-tools-mode` की execute अनुमतियाँ और `icons/` सिंक ठीक किए गए।
+  - `DEBIAN/control` में `gir1.2-gtk-3.0`, `python3-gi-cairo` और `Recommends: libnotify-bin` जोड़े गए।
+
 # Changelog — DM Office Translator
 
 सभी उल्लेखनीय बदलाव इस फ़ाइल में दर्ज होते हैं।

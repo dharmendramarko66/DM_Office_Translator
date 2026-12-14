@@ -10,6 +10,7 @@ system dictionary (`/usr/share/dm-office-tools/dictionary`) में भी ह
 
 import io
 import os
+import tempfile
 
 USER_DATA_DIR = os.path.expanduser("~/.dm_office_tools")
 BLOCK_FILE = os.path.join(USER_DATA_DIR, "dictionary", "blocked_words.txt")
@@ -19,7 +20,7 @@ def load_blocked():
     """{(direction, key)} लौटाएँ।"""
     data = set()
     try:
-        with io.open(BLOCK_FILE, encoding="utf-8") as handle:
+        with io.open(BLOCK_FILE, encoding="utf-8-sig") as handle:
             for line in handle:
                 line = line.rstrip("\n")
                 if "\t" in line:
@@ -32,10 +33,29 @@ def load_blocked():
 
 
 def save_blocked(items):
-    os.makedirs(os.path.dirname(BLOCK_FILE), exist_ok=True)
-    with io.open(BLOCK_FILE, "w", encoding="utf-8") as handle:
-        for direction, key in sorted(items):
-            handle.write(f"{direction}\t{key}\n")
+    """Atomically blocked_words.txt लिखें ताकि क्रैश पर फ़ाइल करप्ट न हो।"""
+    directory = os.path.dirname(BLOCK_FILE) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, temp_path = tempfile.mkstemp(
+        prefix=".blocked_words_", suffix=".tmp", dir=directory, text=True
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            for direction, key in sorted(items):
+                clean_dir = str(direction).replace("\n", " ").replace("\r", " ").strip()
+                clean_key = str(key).replace("\n", " ").replace("\r", " ").strip()
+                if clean_dir and clean_key:
+                    handle.write(f"{clean_dir}\t{clean_key}\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, BLOCK_FILE)
+        temp_path = None
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
 
 
 def block(direction, key):

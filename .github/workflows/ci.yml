@@ -20,6 +20,11 @@ jobs:
         run: |
           shellcheck stable/*.sh \
                       packaging/build-deb.sh \
+                      packaging/DEBIAN/postinst \
+                      packaging/DEBIAN/postrm \
+                      packaging/DEBIAN/prerm \
+                      packaging/usr/bin/* \
+                      scripts/*.sh \
                       sync-dictionaries.sh
 
       - name: Python syntax check

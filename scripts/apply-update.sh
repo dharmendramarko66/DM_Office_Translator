@@ -66,6 +66,7 @@ for file in \
     packaging/usr/bin/dm-office-tools-h2e \
     packaging/usr/bin/dm-office-tools-dictionary \
     packaging/usr/bin/dm-office-tools-translit \
+    packaging/usr/bin/dm-office-tools-mode \
     packaging/usr/bin/dm-office-tools-shortcuts \
     stable/run_english_to_hindi.sh \
     stable/run_hindi_to_english.sh \

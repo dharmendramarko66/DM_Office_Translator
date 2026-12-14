@@ -10,8 +10,8 @@
 टर्मिनल में:  dm-office-tools
 """
 
-import contextlib
 import datetime
+import errno
 import io
 import os
 import re
@@ -22,12 +22,14 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
 try:
     from soht_version import APP_VERSION
 except ImportError:
-    APP_VERSION = "3.13.2"
+    APP_VERSION = "3.13.3"
 
 import english_to_hindi_hybrid as e2h_engine
 import hindi_to_english_hybrid as h2e_engine
@@ -1371,7 +1373,8 @@ class Dashboard(Gtk.Window):
         return True
 
     def set_status(self, text):
-        self.status_label.set_markup(f"<span>● {text}</span>")
+        safe = GLib.markup_escape_text(str(text or ""))
+        self.status_label.set_markup(f"<span>● {safe}</span>")
 
     def current_mode_name(self):
         """v3.8.55 — अभी कौन सा मोड चल रहा है (online / dict_online / dict_offline)।"""
@@ -1817,12 +1820,13 @@ class Dashboard(Gtk.Window):
         ).start()
 
     def _translate_worker(self, text, engine, token):
-        """थ्रेड में इंजन चलाएँ; परिणाम UI थ्रेड को दें।"""
-        captured = io.StringIO()
+        """थ्रेड में इंजन चलाएँ (बिना global stdout/list रेस कंडीशन के); परिणाम UI थ्रेड को दें।"""
         try:
-            with contextlib.redirect_stdout(captured):
+            if hasattr(engine, "translate_with_meta"):
+                result, unknown = engine.translate_with_meta(text)
+            else:
                 result = engine.translate(text)
-            unknown = list(getattr(engine, "LAST_UNKNOWN_WORDS", []))
+                unknown = list(getattr(engine, "LAST_UNKNOWN_WORDS", []))
             error = None
         except Exception as exc:  # noqa: BLE001
             result, unknown, error = None, [], str(exc)
@@ -1989,15 +1993,54 @@ class Dashboard(Gtk.Window):
 
         operation = Gtk.PrintOperation()
         operation.set_job_name("DM Office Translator")
+        state = {"layout": None, "pages": []}
 
-        def draw(operation_, context, *_a):
-            context.set_font_size(11)
-            layout = context.create_pango_layout(text)
+        def begin_print(operation_, context):
+            layout = context.create_pango_layout()
+            layout.set_font_description(Pango.FontDescription("Sans 11"))
             layout.set_width(int(context.get_width() * Pango.SCALE))
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
-            context.move_to(0, 0)
-            context.show_layout(layout)
+            layout.set_text(text, -1)
 
+            page_height = context.get_height()
+            pages = []
+            current_start = 0
+            current_height = 0.0
+            line_count = layout.get_line_count()
+
+            for idx in range(line_count):
+                line = layout.get_line_readonly(idx)
+                _, logical = line.get_extents()
+                line_h = logical.height / Pango.SCALE
+                if current_height + line_h > page_height and idx > current_start:
+                    pages.append((current_start, idx))
+                    current_start = idx
+                    current_height = line_h
+                else:
+                    current_height += line_h
+            pages.append((current_start, line_count))
+
+            state["layout"] = layout
+            state["pages"] = pages
+            operation_.set_n_pages(max(1, len(pages)))
+
+        def draw(operation_, context, page_nr):
+            layout = state["layout"]
+            if layout is None or page_nr >= len(state["pages"]):
+                return
+            start_line, end_line = state["pages"][page_nr]
+            cr = context.get_cairo_context()
+            cr.set_source_rgb(0, 0, 0)
+            y = 0.0
+            for idx in range(start_line, end_line):
+                line = layout.get_line_readonly(idx)
+                _, logical = line.get_extents()
+                baseline = (logical.height / Pango.SCALE) * 0.8
+                cr.move_to(0, y + baseline)
+                PangoCairo.show_layout_line(cr, line)
+                y += logical.height / Pango.SCALE
+
+        operation.connect("begin-print", begin_print)
         operation.connect("draw-page", draw)
         try:
             operation.run(Gtk.PrintOperationAction.PRINT_DIALOG, self)
@@ -2234,16 +2277,30 @@ def raise_existing_window():
 
 
 def acquire_single_instance():
-    """दूसरी प्रति न खुले — lock फ़ाइल ले लें।"""
+    """दूसरी प्रति न खुले — lock फ़ाइल ले लें।
+
+    लौटाता है:
+      • file handle — lock मिल गया (पहली प्रति)
+      • None        — दूसरी प्रति पहले से चल रही है (BlockingIOError)
+      • True        — lock फ़ाइल नहीं बन सकी (permission/FS error), ऐप फिर भी खुलेगा
+    """
     import fcntl
 
+    handle = None
     try:
         os.makedirs(USER_DATA_DIR, exist_ok=True)
         handle = io.open(APP_LOCK_FILE, "w")
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return handle
-    except Exception:
-        return None
+    except OSError as exc:
+        if handle is not None:
+            try:
+                handle.close()
+            except OSError:
+                pass
+        if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
+            return None
+        return True
 
 
 def log_and_show_error(exc):

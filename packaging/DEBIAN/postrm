@@ -1,6 +1,15 @@
 #!/bin/bash
 set -e
 
+# v3.13.3 — केवल remove या purge पर ही शॉर्टकट हटाएँ (upgrade पर नहीं)
+case "${1:-}" in
+    remove|purge)
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
 echo "[INFO] Removing DM Office Translator configuration..."
 
 # ------------------------------------------------------------
@@ -56,20 +65,20 @@ remove_soht_shortcuts() {
         LOGNAME="$USER_NAME" \
         XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
         DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
-        bash -s <<'SHORTCUT_SCRIPT'
+        bash -s <<'SHORTCUT_SCRIPT' || true
 
 CUSTOM_SCHEMA="org.gnome.settings-daemon.plugins.media-keys"
 
 CUSTOM_KEYS="$(gsettings get "$CUSTOM_SCHEMA" custom-keybindings 2>/dev/null || echo "@as []")"
 
-if [[ "$CUSTOM_KEYS" == "@as []" || -z "$CUSTOM_KEYS" ]]; then
+if [[ "$CUSTOM_KEYS" == "@as []" || "$CUSTOM_KEYS" == "[]" || -z "$CUSTOM_KEYS" ]]; then
     exit 0
 fi
 
-NEW_KEYS="$CUSTOM_KEYS"
+KEEP_SLOTS=()
 REMOVED=0
 
-for KEY in $(echo "$CUSTOM_KEYS" | sed "s/@as //" | tr -d "[],'")
+for KEY in $(printf '%s' "$CUSTOM_KEYS" | sed "s/@as //" | tr -d "[]'" | tr ',' '\n' | tr -d ' ' | grep -v '^$')
 do
     [[ -z "$KEY" ]] && continue
 
@@ -80,6 +89,7 @@ do
        [[ "$NAME" == "'SOHT Hindi to English'" ]] || \
        [[ "$NAME" == "'DM Office Translator — English to Hindi'" ]] || \
        [[ "$NAME" == "'DM Office Translator — Hindi to English'" ]] || \
+       [[ "$NAME" == "'DM Office Translator — Online mode (skip dictionary)'" ]] || \
        echo "$COMMAND" | grep -Fq "/usr/bin/dm-office-tools-e2h" || \
        echo "$COMMAND" | grep -Fq "/usr/bin/dm-office-tools-h2e" || \
        echo "$COMMAND" | grep -Fq "/usr/bin/dm-office-tools-translit" || \
@@ -88,16 +98,27 @@ do
        echo "$COMMAND" | grep -Fq "run_english_to_hindi.sh" || \
        echo "$COMMAND" | grep -Fq "run_hindi_to_english.sh"; then
 
-        NEW_KEYS="$(echo "$NEW_KEYS" | \
-            sed "s#'$KEY', ##; s#,'$KEY'##; s#'$KEY'##")"
-
         dconf reset -f "$KEY" 2>/dev/null || true
         REMOVED=1
+    else
+        KEEP_SLOTS+=("'$KEY'")
     fi
 done
 
 if [[ "$REMOVED" -eq 1 ]]; then
-    gsettings set "$CUSTOM_SCHEMA" custom-keybindings "$NEW_KEYS"
+    if [[ "${#KEEP_SLOTS[@]}" -eq 0 ]]; then
+        gsettings set "$CUSTOM_SCHEMA" custom-keybindings "@as []" 2>/dev/null || true
+    else
+        FINAL_LIST=""
+        for ITEM in "${KEEP_SLOTS[@]}"; do
+            if [[ -z "$FINAL_LIST" ]]; then
+                FINAL_LIST="$ITEM"
+            else
+                FINAL_LIST="$FINAL_LIST, $ITEM"
+            fi
+        done
+        gsettings set "$CUSTOM_SCHEMA" custom-keybindings "[$FINAL_LIST]" 2>/dev/null || true
+    fi
     echo "[OK] SOHT keyboard shortcuts removed."
 else
     echo "[OK] No SOHT keyboard shortcuts found."
@@ -112,7 +133,7 @@ fi
 WIN_MENU="$(gsettings get org.gnome.desktop.wm.keybindings activate-window-menu 2>/dev/null || true)"
 
 if [[ "$WIN_MENU" == "@as []" || "$WIN_MENU" == "[]" || -z "$WIN_MENU" ]]; then
-    gsettings set org.gnome.desktop.wm.keybindings activate-window-menu "['<Alt>space']"
+    gsettings set org.gnome.desktop.wm.keybindings activate-window-menu "['<Alt>space']" 2>/dev/null || true
     echo "[OK] GNOME window-menu (Alt+Space) restored."
 fi
 
@@ -123,7 +144,7 @@ if command -v gsettings >/dev/null 2>&1 && \
    command -v dconf >/dev/null 2>&1 && \
    command -v runuser >/dev/null 2>&1; then
 
-    remove_soht_shortcuts "$TARGET_USER" "$USER_HOME"
+    remove_soht_shortcuts "$TARGET_USER" "$USER_HOME" || true
 else
     echo "[WARN] GNOME shortcut tools unavailable."
 fi

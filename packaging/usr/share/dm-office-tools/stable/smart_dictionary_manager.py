@@ -29,11 +29,12 @@ except ImportError:  # pragma: no cover
 try:
     from soht_version import APP_VERSION
 except ImportError:  # direct execution from anywhere
-    APP_VERSION = "3.13.2"
+    APP_VERSION = "3.13.3"
 
 E2H_FILENAME = "english_to_hindi_dictionary.txt"
 H2E_FILENAME = "hindi_to_english_dictionary.txt"
 CATEGORY_FILENAME = "categories.txt"
+BLOCKED_FILENAME = "blocked_words.txt"
 
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 LATIN_RE = re.compile(r"[A-Za-z]")
@@ -109,7 +110,7 @@ def load_pairs(path):
     if not os.path.exists(path):
         return {}
 
-    encodings = ("utf-8", "utf-8-sig", "utf-16", "latin-1")
+    encodings = ("utf-8-sig", "utf-8", "utf-16", "latin-1")
     lines = None
 
     for encoding in encodings:
@@ -136,30 +137,42 @@ def load_pairs(path):
 
 
 def write_pairs(path, mapping):
-    """Atomically `key=value` फ़ाइल लिखें और read-back से जाँचें।"""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    """Atomically `key=value` फ़ाइल लिखें और replace से पहले read-back से जाँचें।"""
+    cleaned = {}
+    for raw_key, raw_value in mapping.items():
+        key = str(raw_key).replace("\r", " ").replace("\n", " ").strip()
+        value = str(raw_value).replace("\r", " ").replace("\n", " ").strip()
+        if not key:
+            raise ValueError("खाली key सहेजी नहीं जा सकती।")
+        if "=" in key:
+            raise ValueError(f"Key में '=' चिह्न अनुमत नहीं है: {key}")
+        cleaned[key] = value
+
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
     fd, temp_path = tempfile.mkstemp(
         prefix=".soht_dictionary_", suffix=".tmp",
-        dir=os.path.dirname(path), text=True,
+        dir=directory, text=True,
     )
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            for key, value in mapping.items():
+            for key, value in cleaned.items():
                 fh.write(f"{key}={value}\n")
             fh.flush()
             os.fsync(fh.fileno())
 
+        # v3.13.3 — असली फ़ाइल बदलने से पहले अस्थायी फ़ाइल का सत्यापन
+        verify = load_pairs(temp_path)
+        if len(verify) != len(cleaned):
+            raise IOError(
+                f"सत्यापन विफल: अपेक्षित {len(cleaned)}, मिला {len(verify)}"
+            )
+
         os.replace(temp_path, path)
         temp_path = None
-
-        verify = load_pairs(path)
-        if len(verify) != len(mapping):
-            raise IOError(
-                f"सत्यापन विफल: अपेक्षित {len(mapping)}, मिला {len(verify)}"
-            )
         return True
     except Exception:
-        if temp_path:
+        if temp_path and os.path.exists(temp_path):
             try:
                 os.unlink(temp_path)
             except OSError:
@@ -316,10 +329,24 @@ def load_categories(dict_dir):
 def save_categories(dict_dir, data):
     path = categories_path(dict_dir)
     os.makedirs(dict_dir, exist_ok=True)
-    with io.open(path, "w", encoding="utf-8") as fh:
-        for (direction, key), category in sorted(data.items()):
-            if category:
-                fh.write(f"{direction}\t{key}\t{category}\n")
+    fd, temp_path = tempfile.mkstemp(
+        prefix=".soht_categories_", suffix=".tmp", dir=dict_dir, text=True
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            for (direction, key), category in sorted(data.items()):
+                if category:
+                    fh.write(f"{direction}\t{key}\t{category}\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(temp_path, path)
+        temp_path = None
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------
@@ -342,6 +369,7 @@ def create_backup(dict_dir, data_dir, tag="manual"):
         os.path.join(dict_dir, E2H_FILENAME),
         os.path.join(dict_dir, H2E_FILENAME),
         categories_path(dict_dir),
+        os.path.join(dict_dir, BLOCKED_FILENAME),
     ]
 
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -383,16 +411,31 @@ def list_backups(data_dir):
 
 
 def restore_backup(zip_path, dict_dir):
-    """Backup ZIP से दोनों dictionaries वापस लाएँ।"""
+    """Backup ZIP से dictionaries, categories और blocked_words atomically वापस लाएँ।"""
     restored = []
+    allowed = (E2H_FILENAME, H2E_FILENAME, CATEGORY_FILENAME, BLOCKED_FILENAME)
+    os.makedirs(dict_dir, exist_ok=True)
     with zipfile.ZipFile(zip_path) as archive:
         for member in archive.namelist():
             base = os.path.basename(member)
-            if base in (E2H_FILENAME, H2E_FILENAME, CATEGORY_FILENAME):
+            if base in allowed:
                 target = os.path.join(dict_dir, base)
-                os.makedirs(dict_dir, exist_ok=True)
-                with archive.open(member) as src, open(target, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                fd, temp_path = tempfile.mkstemp(
+                    prefix=".soht_restore_", suffix=".tmp", dir=dict_dir
+                )
+                try:
+                    with archive.open(member) as src, os.fdopen(fd, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                        dst.flush()
+                        os.fsync(dst.fileno())
+                    os.replace(temp_path, target)
+                    temp_path = None
+                finally:
+                    if temp_path and os.path.exists(temp_path):
+                        try:
+                            os.unlink(temp_path)
+                        except OSError:
+                            pass
                 restored.append(base)
     return restored
 
@@ -400,7 +443,7 @@ def restore_backup(zip_path, dict_dir):
 def export_zip(zip_path, dict_dir):
     """चालू dictionaries को किसी भी जगह ZIP में export करें।"""
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name in (E2H_FILENAME, H2E_FILENAME, CATEGORY_FILENAME):
+        for name in (E2H_FILENAME, H2E_FILENAME, CATEGORY_FILENAME, BLOCKED_FILENAME):
             path = os.path.join(dict_dir, name)
             if os.path.exists(path):
                 archive.write(path, arcname=name)

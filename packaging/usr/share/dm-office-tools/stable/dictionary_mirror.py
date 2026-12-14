@@ -37,7 +37,7 @@ def load_pairs(path):
     if not os.path.exists(path):
         return {}
 
-    for encoding in ("utf-8", "utf-8-sig", "utf-16", "latin-1"):
+    for encoding in ("utf-8-sig", "utf-8", "utf-16", "latin-1"):
         try:
             with io.open(path, "r", encoding=encoding) as fh:
                 lines = fh.readlines()
