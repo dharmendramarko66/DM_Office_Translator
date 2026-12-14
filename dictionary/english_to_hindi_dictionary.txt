@@ -5945,3 +5945,5 @@ Deepa=दीपा
 Rekha=रेखा
 Tilsani=तिलसानी
 Tamarhai=तमरहाई
+Reginal=रीजनल
+Reginal Office=क्षेत्रीय कार्यालय
