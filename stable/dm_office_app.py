@@ -197,6 +197,7 @@ STRINGS = {
     "theme_label": {"hi": "थीम (Theme)", "en": "Theme"},
     "theme_light": {"hi": "Light", "en": "Light"},
     "theme_dark": {"hi": "Dark", "en": "Dark"},
+    "theme_system": {"hi": "System", "en": "System"},
     "font_size_label": {"hi": "फ़ॉन्ट आकार", "en": "Font Size"},
     "font_small": {"hi": "छोटा (Small)", "en": "Small"},
     "font_medium": {"hi": "मध्यम (Medium)", "en": "Medium"},
@@ -398,17 +399,17 @@ window {{
 }}
 .logo-dm {{
     color: #FDE047;
-    font-size: 24px;
+    font-size: 28px;   /* v3.14.8 — शीर्षक थोड़ा बड़ा */
     font-weight: 800;
 }}
 .logo-rest {{
     color: #FFFFFF;
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 700;
 }}
 .banner-sub {{
     color: #93C5FD;
-    font-size: 12px;
+    font-size: 13px;
 }}
 .user-pill {{
     background-color: {c["header_pill_bg"]};
@@ -559,16 +560,18 @@ scrolledwindow.editor-frame {{
     border-radius: 10px;
 }}
 /* ---- v3.14.5 — कीबोर्ड से टैब करने पर फ़ोकस साफ़ दिखे ---- */
-button:focus,
-button:focus:hover,
-radiobutton:focus,
-switch:focus {{
+/* v3.14.7 — यह सिर्फ़ कीबोर्ड (Tab) से चलने पर लगे, माउस क्लिक पर नहीं */
+.kbd-nav button:focus,
+.kbd-nav button:focus:hover,
+.kbd-nav radiobutton:focus,
+.kbd-nav switch:focus {{
     box-shadow: 0 0 0 3px #1D4ED8 inset, 0 0 0 2px #1D4ED8;
     border-color: #1D4ED8;
 }}
 
-button:focus label,
-radiobutton:focus label {{
+/* लेबल भी सिर्फ़ कीबोर्ड मोड में */
+.kbd-nav button:focus label,
+.kbd-nav radiobutton:focus label {{
     font-weight: 700;
     color: #1D4ED8;
 }}
@@ -737,6 +740,9 @@ class Dashboard(Gtk.Window):
 
         self.add_events(Gdk.EventMask.KEY_PRESS_MASK)
         self.connect("key-press-event", self.on_window_key_press)
+        # v3.14.7 — फ़ोकस रेखा सिर्फ़ कीबोर्ड से चलने पर
+        self.connect("key-press-event", self.on_kbd_nav_key)
+        self.connect("button-press-event", self.on_mouse_nav)
 
         logo_file = find_icon_file("logo", variant="logo")
         if logo_file and os.path.exists(logo_file):
@@ -935,7 +941,8 @@ class Dashboard(Gtk.Window):
 
         # 3) Right-side controls (User Pill + Monochrome Icons + Dark Mode Switch + Window Buttons)
         right_group = Gtk.Box(spacing=10)
-        right_group.set_valign(Gtk.Align.CENTER)
+        # v3.14.8 — नाम/संस्करण और चारों बटन नीचे की ओर संरेखित
+        right_group.set_valign(Gtk.Align.END)
 
         # User & Version Pill
         pill = Gtk.Box(spacing=6)
@@ -967,19 +974,8 @@ class Dashboard(Gtk.Window):
             False, False, 0,
         )
 
-        # Dark Mode Switch
-        dm_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        dm_box.set_valign(Gtk.Align.CENTER)
-        self.dark_switch = Gtk.Switch()
-        self.dark_switch.set_active(self.dark_mode)
-        self.dark_switch.set_valign(Gtk.Align.CENTER)
-        self.dark_switch.set_halign(Gtk.Align.CENTER)
-        self.dark_switch.connect("notify::active", self.on_dark_switch_toggled)
-        dm_lbl = Gtk.Label(label=self.t("btn_dark"))
-        dm_lbl.get_style_context().add_class("header-action-label")
-        dm_box.pack_start(self.dark_switch, False, False, 0)
-        dm_box.pack_start(dm_lbl, False, False, 0)
-        right_group.pack_start(dm_box, False, False, 0)
+        # v3.14.8 — डार्क मोड स्विच बैनर से हटा (Settings में पहले से है)
+        self.dark_switch = None
 
         # Window Control Buttons
         win_box = Gtk.Box(spacing=2)
@@ -1093,15 +1089,26 @@ class Dashboard(Gtk.Window):
         t_seg.get_style_context().add_class("seg-group")
         rb_light = Gtk.RadioButton.new_with_label_from_widget(None, self.t("theme_light"))
         rb_dark = Gtk.RadioButton.new_with_label_from_widget(rb_light, self.t("theme_dark"))
-        for rb in (rb_light, rb_dark):
+        # v3.14.8 — तीसरा विकल्प: System
+        rb_system = Gtk.RadioButton.new_with_label_from_widget(rb_light, self.t("theme_system"))
+        for rb in (rb_light, rb_dark, rb_system):
             rb.set_mode(False)
             rb.get_style_context().add_class("seg-btn")
-        rb_dark.set_active(self.dark_mode)
-        rb_light.set_active(not self.dark_mode)
-        rb_light.connect("toggled", lambda w: self._set_theme_from_popover(False) if w.get_active() else None)
-        rb_dark.connect("toggled", lambda w: self._set_theme_from_popover(True) if w.get_active() else None)
+
+        current_mode = getattr(self, "theme_mode", "light")
+        if current_mode == "system":
+            rb_system.set_active(True)
+        elif self.dark_mode:
+            rb_dark.set_active(True)
+        else:
+            rb_light.set_active(True)
+
+        rb_light.connect("toggled", lambda w: self._set_theme_from_popover("light") if w.get_active() else None)
+        rb_dark.connect("toggled", lambda w: self._set_theme_from_popover("dark") if w.get_active() else None)
+        rb_system.connect("toggled", lambda w: self._set_theme_from_popover("system") if w.get_active() else None)
         t_seg.pack_start(rb_light, False, False, 0)
         t_seg.pack_start(rb_dark, False, False, 0)
+        t_seg.pack_start(rb_system, False, False, 0)
         theme_row.pack_end(t_seg, False, False, 0)
         box.pack_start(theme_row, False, False, 0)
 
@@ -1183,9 +1190,31 @@ class Dashboard(Gtk.Window):
                 pass
         self.retranslate_now()
 
-    def _set_theme_from_popover(self, is_dark):
-        if is_dark == self.dark_mode:
+    def _detect_system_dark(self):
+        """सिस्टम की थीम देखकर बताएँ कि डार्क चाहिए या नहीं (v3.14.8)।"""
+        try:
+            settings = Gtk.Settings.get_default()
+            if settings is None:
+                return False
+            theme = (settings.get_property("gtk-theme-name") or "").lower()
+            if "dark" in theme:
+                return True
+            return bool(settings.get_property("gtk-application-prefer-dark-theme"))
+        except Exception:
+            return False
+
+    def _set_theme_from_popover(self, mode):
+        """mode = "light" / "dark" / "system" (v3.14.8)।"""
+        if isinstance(mode, bool):
+            mode = "dark" if mode else "light"
+
+        is_dark = self._detect_system_dark() if mode == "system" else (mode == "dark")
+        self.theme_mode = mode
+
+        if is_dark == self.dark_mode and mode == getattr(self, "_applied_mode", None):
             return
+
+        self._applied_mode = mode
         popover = getattr(self, "_settings_main_popover", None)
         if popover is not None:
             popover.popdown()
@@ -1649,6 +1678,30 @@ class Dashboard(Gtk.Window):
                 )
             except Exception:
                 pass
+        return False
+
+    def _set_kbd_nav(self, enabled):
+        """कीबोर्ड-मोड CSS class लगाएँ/हटाएँ (माउस क्लिक पर नहीं दिखे)।"""
+        try:
+            context = self.get_style_context()
+            if enabled:
+                context.add_class("kbd-nav")
+            else:
+                context.remove_class("kbd-nav")
+        except Exception:
+            pass
+
+    def on_kbd_nav_key(self, _widget, event):
+        if event.keyval in (
+            Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab,
+            Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right,
+            Gdk.KEY_Return, Gdk.KEY_space,
+        ):
+            self._set_kbd_nav(True)
+        return False
+
+    def on_mouse_nav(self, _widget, _event):
+        self._set_kbd_nav(False)
         return False
 
     def on_window_key_press(self, _widget, event):

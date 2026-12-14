@@ -22,6 +22,7 @@ GTK_METHODS = {
     "run", "set_decorated", "set_default_size", "set_icon_from_file",
     "set_keep_above", "set_modal", "set_position", "set_resizable",
     "set_size_request", "set_title", "set_wmclass", "show_all", "unmaximize",
+    "get_style_context", "add_class", "remove_class",
 }
 
 
