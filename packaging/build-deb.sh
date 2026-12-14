@@ -126,6 +126,14 @@ if [ -d "$PROJECT_DIR/icons" ]; then
     # v3.14.0 — उप-फ़ोल्डर (png_white, png_dark, logo …) भी साथ जाएँ
     cp -a "$PROJECT_DIR/icons/." "$SCRIPT_DIR/usr/share/dm-office-tools/icons/"
 
+    # v3.14.2 — Dictionary Manager के assets (आइकन + लोगो)
+    if [ -d "$PROJECT_DIR/stable/assets" ]; then
+        rm -rf "$SCRIPT_DIR/usr/share/dm-office-tools/stable/assets"
+        cp -a "$PROJECT_DIR/stable/assets" "$SCRIPT_DIR/usr/share/dm-office-tools/stable/assets"
+        find "$SCRIPT_DIR/usr/share/dm-office-tools/stable/assets" -type f -exec chmod 644 {} +
+        find "$SCRIPT_DIR/usr/share/dm-office-tools/stable/assets" -type d -exec chmod 0755 {} +
+    fi
+
     # v3.14.1 — डेस्कटॉप लॉन्चर के लिए hicolor आइकन भी
     mkdir -p "$SCRIPT_DIR/usr/share/icons/hicolor/128x128/apps" \
              "$SCRIPT_DIR/usr/share/icons/hicolor/256x256/apps"

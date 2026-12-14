@@ -1,3 +1,15 @@
+## [3.14.2] — 2026-12-14
+
+### Changed
+- **Dictionary Manager का नया UI:** वही कार्ड-शैली, हल्का/गहरा थीम, नए आइकन और लोगो — मुख्य ऐप
+  जैसा। Manager अब `~/.dm_office_tools/ui_theme` व `ui_language` पढ़ता है, इसलिए ऐप में Dark Mode
+  या भाषा बदलते ही Manager भी अपने आप बदल जाता है।
+- **आइकन/लोगो deb में:** `stable/assets` (190 फ़ाइलें) अब पैकेज में जाती हैं, अनुमतियाँ 644/755।
+
+### Added
+- नया टेस्ट: ऐप जिन Manager सदस्यों को छूता है (`rb_new`, `rb_update`, `search_entry`,
+  `on_bulk_add`, `update_action_state`) वे Manager में मौजूद रहें।
+
 ## [3.14.1] — 2026-12-14
 
 ### Changed

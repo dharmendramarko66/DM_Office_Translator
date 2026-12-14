@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""DM Office Translator — Smart Dictionary Manager.
+"""DM Office Translator — Smart Dictionary Manager (Modern Light/Dark UI + Live App-Sync).
 
-v3.1.0 — major upgrade:
-  * case-insensitive duplicate warning
-  * import / export (txt, csv, zip)
-  * bulk add (many words at once)
-  * validation of wrong/empty translations
-  * categories (Court, Police, Revenue, Village, Names …)
-  * undo of the last change
-  * automatic daily backup, backup before every change,
-    restore of old backups, and ZIP export of backups
-  * correct language detection (Hindi ↔ English) when adding a word
+v3.14.0 — Modern UI & Live App-Sync upgrade:
+  * Unified modern Light & Dark theme matching DM Office Translator
+  * 100% controlled by the main app (live Theme + Language sync via
+    direct API and Gio.FileMonitor on ~/.dm_office_tools/ui_theme & ui_language)
+  * Clean card layout, segmented controls, modern Gtk.Switch, flat/outline buttons
+  * Automatic monochrome SVG/PNG icon loading with Light/Dark switching
+  * Full backward compatibility with all v3.1–v3.13 helpers, backups, categories,
+    bulk add, duplicate review, undo, and dict_block tombstones
 """
 
 import io
@@ -66,6 +64,10 @@ MAX_VALUE_LEN = 120
 UNDO_LIMIT = 25
 BACKUP_KEEP = 40
 PRE_CHANGE_THROTTLE_MINUTES = 5
+
+USER_DATA_DIR = os.path.expanduser("~/.dm_office_tools")
+LANG_FILE = os.path.join(USER_DATA_DIR, "ui_language")
+THEME_FILE = os.path.join(USER_DATA_DIR, "ui_theme")
 
 
 # =====================================================================
@@ -513,39 +515,15 @@ def import_file(path, dict_dir, direction):
     return added, updated, skipped, errors
 
 
-# =====================================================================
-# GUI
-# =====================================================================
-
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
-
-# v3.9.5 — Manager भी लाइट रंग-योजना में चले, वरना डार्क थीम में पाठ सफ़ेद-पर-सफ़ेद हो जाता है
-try:
-    _gtk_settings = Gtk.Settings.get_default()
-    if _gtk_settings is not None:
-        _gtk_settings.set_property("gtk-application-prefer-dark-theme", False)
-        _gtk_settings.set_property("gtk-theme-name", "Adwaita")
-except Exception:
-    pass
-
-
-
 # ---------------------------------------------------------
-# v3.8.93 — Dictionary Manager भी ऐप की भाषा में
+# App-Sync: Language & Theme readers (pure helpers)
 # ---------------------------------------------------------
-# v3.8.94 — इस फ़ाइल में USER_DATA_DIR नहीं है, इसलिए सीधा पथ
-LANG_FILE = os.path.expanduser("~/.dm_office_tools/ui_language")
-
 
 def current_ui_language():
     """ऐप की चुनी हुई भाषा (hi/en)।"""
     try:
         with io.open(LANG_FILE, encoding="utf-8") as fh:
-            code = fh.read().strip()
+            code = fh.read().strip().lower()
         if code in ("hi", "en"):
             return code
     except OSError:
@@ -553,27 +531,63 @@ def current_ui_language():
     return "hi"
 
 
+def current_ui_theme():
+    """ऐप की चुनी हुई थीम (light/dark)।"""
+    try:
+        with io.open(THEME_FILE, encoding="utf-8") as fh:
+            mode = fh.read().strip().lower()
+        if mode in ("light", "dark"):
+            return mode
+        if mode == "system":
+            try:
+                settings = Gtk.Settings.get_default()
+                if settings and settings.get_property("gtk-application-prefer-dark-theme"):
+                    return "dark"
+            except Exception:
+                pass
+    except OSError:
+        pass
+    return "light"
+
+
+def find_assets_dir():
+    """assets/ फोल्डर खोजें (स्क्रिप्ट के साथ या ~/.dm_office_tools/assets/)।"""
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(script_dir, "assets"),
+        os.path.join(script_dir, "DM_Office_Dictionary_Icons", "assets"),
+        os.path.join(USER_DATA_DIR, "assets"),
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return path
+    return None
+
+
 # हिन्दी पाठ → अंग्रेज़ी पाठ (भाषा अंग्रेज़ी होने पर यही दिखेगा)
 EN_TEXT = {
     "भाषा दिशा": "Language Direction",
-    "Auto भाषा पहचान": "Auto language detect",
-    "➕ नया शब्द जोड़ें": "➕ Add new word",
-    "✏️ शब्द सुधारें / खोजें और हटाएँ": "✏️ Edit / search / delete",
-    "🔍 शब्द खोजें…": "🔍 Search word…",
+    "Auto भाषा पहचान": "Auto-Detect Language",
+    "खोज और मोड": "Search & Navigation",
+    "नया शब्द जोड़ें": "Add New Word",
+    "सुधारें / खोजें / हटाएँ": "Edit / Search / Delete",
+    "शब्द खोजें…": "Search word…",
     "श्रेणी:": "Category:",
-    "सभी श्रेणियाँ": "All categories",
-    "शब्द विवरण": "Word details",
+    "सभी श्रेणियाँ": "All Categories",
+    "शब्द विवरण": "Word Details",
+    "English Word / Phrase": "English Word / Phrase",
+    "Hindi Meaning / Translation": "Hindi Meaning / Translation",
+    "Hindi Word / Phrase": "Hindi Word / Phrase",
+    "English Meaning / Translation": "English Meaning / Translation",
     "श्रेणी / Category": "Category",
-    "💾 जोड़ें / सहेजें": "💾 Add / Save",
-    "🗑 हटाएँ": "🗑 Delete",
-    "✖ साफ़ करें": "✖ Clear",
+    "जोड़ें / सहेजें": "Add / Save",
+    "हटाएँ": "Delete",
+    "साफ़ करें": "Clear",
     "डेटा & प्रबंधन": "Data & Management",
-    "📋 एक साथ कई शब्द": "📋 Many words at once",
-    "🏷 श्रेणी बाँटें": "🏷 Classify categories",
-    "तैयार": "Ready",
-    "शब्द सुधारें / खोजें": "Edit / search word",
-    "टाइप करते ही भाषा पहचानें और सही dictionary चुनें।":
-        "Language is detected as you type; the right dictionary is chosen.",
+    "एक साथ कई शब्द": "Bulk Add",
+    "श्रेणी बाँटें": "Auto-Classify",
+    "तैयार": "Connected • Ready",
+    "शब्द सुधारें / खोजें": "Edit / Search Word",
     "शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे":
         "Start typing — suggestions appear automatically",
     "कोई शब्द नहीं मिला": "No word found",
@@ -592,12 +606,11 @@ EN_TEXT = {
     "कुछ जोड़ने को नहीं मिला": "Nothing to add",
     "कोई valid पंक्ति नहीं मिली।": "No valid line found.",
     "श्रेणी बाँटना": "Classify categories",
-    "श्रेणी बाँटें": "Classify categories",
     "श्रेणी सहेजी नहीं जा सकी": "Category could not be saved",
     "श्रेणी बाँट दी गई": "Categories assigned",
     "शब्द पहले से मौजूद है": "Word already exists",
-    "⏭ स्किप करें": "⏭ Skip",
-    "🔁 ओवरराइट करें": "🔁 Overwrite",
+    "स्किप करें": "Skip",
+    "ओवरराइट करें": "Overwrite",
     "सभी स्किप": "Skip all",
     "सभी ओवरराइट": "Overwrite all",
     "Dictionary Import करें": "Import dictionary",
@@ -616,26 +629,460 @@ EN_TEXT = {
     "Dictionaries वापस लौटा दी गईं।": "Dictionaries have been restored.",
     "आज का automatic backup बन गया": "Today's automatic backup created",
     "Undo के लिए कुछ नहीं है।": "Nothing to undo.",
-    "Dictionary file पढ़ी नहीं जा सकी:\n\n{exc}": "Dictionary file could not be read:\n\n{exc}",
-    "Dictionary save नहीं हो सकी:\n\n{exc}": "Dictionary could not be saved:\n\n{exc}",
+    "पिछला बदलाव वापस (Undo)": "Last change undone",
+    "नया शब्द जुड़ गया": "New word added",
+    "मौजूदा entry बदल दी गई": "Existing entry updated",
+    "कुल entries": "Total Entries",
 }
 
 
-class DictionaryPanel(Gtk.Box):
-    """Dictionary Manager का UI हिस्सा — किसी भी window में लगाया जा सकता है।"""
+# =====================================================================
+# GUI (GTK 3)
+# =====================================================================
 
-    def __init__(self):
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+
+
+# Scoped CSS — never overrides the main Dashboard window's styles!
+MODERN_CSS = b"""
+/* ===================== LIGHT THEME ===================== */
+window.dm-dict-window.dm-light,
+.dm-dict-root.dm-light {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
+
+.dm-dict-root.dm-light .dm-header {
+    background-color: #1b2a59;
+    border-radius: 12px;
+    padding: 12px 16px;
+}
+.dm-dict-root.dm-light .dm-header-title {
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 700;
+}
+.dm-dict-root.dm-light .dm-header-sub {
+    color: #cbd5e1;
+    font-size: 11px;
+}
+.dm-dict-root.dm-light .dm-sync-badge {
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 4px 12px;
+}
+.dm-dict-root.dm-light .dm-sync-text {
+    color: #86efac;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dm-dict-root.dm-light .dm-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+.dm-dict-root.dm-light .dm-section-title {
+    color: #0f172a;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+.dm-dict-root.dm-light .dm-field-label {
+    color: #334155;
+    font-size: 12px;
+    font-weight: 600;
+}
+.dm-dict-root.dm-light .dm-hint {
+    color: #64748b;
+    font-size: 11px;
+}
+.dm-dict-root.dm-light .dm-stats-label {
+    color: #475569;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+/* Segmented Pill Toggle (Language Direction) */
+.dm-dict-root.dm-light .dm-seg-box {
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 3px;
+}
+.dm-dict-root.dm-light .dm-seg-btn {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 14px;
+    color: #334155;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-light .dm-seg-btn:checked {
+    background-color: #1b2a59;
+    color: #ffffff;
+}
+
+/* 2-Tab Mode Switcher */
+.dm-dict-root.dm-light .dm-tab-box {
+    background-color: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 3px;
+}
+.dm-dict-root.dm-light .dm-tab-btn {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #475569;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-light .dm-tab-btn:checked {
+    background-color: #ffffff;
+    border-bottom: 2px solid #1b2a59;
+    color: #0f172a;
+}
+
+/* Inputs & Dropdowns */
+.dm-dict-root.dm-light entry {
+    background-image: none;
+    background-color: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 13px;
+    caret-color: #1b2a59;
+}
+.dm-dict-root.dm-light entry:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+.dm-dict-root.dm-light combobox button.combo {
+    background-image: none;
+    background-color: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-weight: 500;
+}
+
+/* Buttons */
+.dm-dict-root.dm-light button.dm-btn-primary {
+    background-image: none;
+    background-color: #1b2a59;
+    color: #ffffff;
+    border: 1px solid #1b2a59;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-light button.dm-btn-primary:hover {
+    background-color: #263b7a;
+}
+
+.dm-dict-root.dm-light button.dm-btn-outline {
+    background-image: none;
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-light button.dm-btn-outline:hover {
+    background-color: #f8fafc;
+    border-color: #94a3b8;
+}
+
+.dm-dict-root.dm-light button.dm-btn-danger {
+    background-image: none;
+    background-color: #ffffff;
+    color: #dc2626;
+    border: 1px solid #fca5a5;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-light button.dm-btn-danger:hover {
+    background-color: #fef2f2;
+    border-color: #ef4444;
+}
+.dm-dict-root.dm-light button.dm-btn-danger:disabled {
+    opacity: 0.45;
+}
+
+/* Switch */
+.dm-dict-root.dm-light switch {
+    background-color: #cbd5e1;
+    border: none;
+    border-radius: 999px;
+}
+.dm-dict-root.dm-light switch:checked {
+    background-color: #2563eb;
+}
+
+/* Footer */
+.dm-dict-root.dm-light .dm-footer {
+    background-color: #152246;
+    border-radius: 10px;
+    padding: 8px 14px;
+}
+.dm-dict-root.dm-light .dm-footer-label {
+    color: #e2e8f0;
+    font-size: 11.5px;
+}
+
+/* ===================== DARK THEME ===================== */
+window.dm-dict-window.dm-dark,
+.dm-dict-root.dm-dark {
+    background-color: #0b1120;
+    color: #f8fafc;
+}
+
+.dm-dict-root.dm-dark .dm-header {
+    background-color: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    padding: 12px 16px;
+}
+.dm-dict-root.dm-dark .dm-header-title {
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 700;
+}
+.dm-dict-root.dm-dark .dm-header-sub {
+    color: #94a3b8;
+    font-size: 11px;
+}
+.dm-dict-root.dm-dark .dm-sync-badge {
+    background-color: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    border-radius: 999px;
+    padding: 4px 12px;
+}
+.dm-dict-root.dm-dark .dm-sync-text {
+    color: #4ade80;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dm-dict-root.dm-dark .dm-card {
+    background-color: #131c31;
+    border: 1px solid #23304a;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+.dm-dict-root.dm-dark .dm-section-title {
+    color: #f8fafc;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+.dm-dict-root.dm-dark .dm-field-label {
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+}
+.dm-dict-root.dm-dark .dm-hint {
+    color: #94a3b8;
+    font-size: 11px;
+}
+.dm-dict-root.dm-dark .dm-stats-label {
+    color: #94a3b8;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+/* Segmented Pill Toggle */
+.dm-dict-root.dm-dark .dm-seg-box {
+    background-color: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 999px;
+    padding: 3px;
+}
+.dm-dict-root.dm-dark .dm-seg-btn {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 14px;
+    color: #94a3b8;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-dark .dm-seg-btn:checked {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+
+/* 2-Tab Mode Switcher */
+.dm-dict-root.dm-dark .dm-tab-box {
+    background-color: #0f172a;
+    border: 1px solid #23304a;
+    border-radius: 10px;
+    padding: 3px;
+}
+.dm-dict-root.dm-dark .dm-tab-btn {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #94a3b8;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-dark .dm-tab-btn:checked {
+    background-color: #1e293b;
+    border-bottom: 2px solid #3b82f6;
+    color: #ffffff;
+}
+
+/* Inputs & Dropdowns */
+.dm-dict-root.dm-dark entry {
+    background-image: none;
+    background-color: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 13px;
+    caret-color: #60a5fa;
+}
+.dm-dict-root.dm-dark entry:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.22);
+}
+.dm-dict-root.dm-dark combobox button.combo {
+    background-image: none;
+    background-color: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-weight: 500;
+}
+
+/* Buttons */
+.dm-dict-root.dm-dark button.dm-btn-primary {
+    background-image: none;
+    background-color: #2563eb;
+    color: #ffffff;
+    border: 1px solid #2563eb;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-dark button.dm-btn-primary:hover {
+    background-color: #3b82f6;
+}
+
+.dm-dict-root.dm-dark button.dm-btn-outline {
+    background-image: none;
+    background-color: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-dark button.dm-btn-outline:hover {
+    background-color: #273549;
+    border-color: #475569;
+}
+
+.dm-dict-root.dm-dark button.dm-btn-danger {
+    background-image: none;
+    background-color: #1e293b;
+    color: #f87171;
+    border: 1px solid #991b1b;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: none;
+}
+.dm-dict-root.dm-dark button.dm-btn-danger:hover {
+    background-color: #3b1820;
+    border-color: #ef4444;
+}
+.dm-dict-root.dm-dark button.dm-btn-danger:disabled {
+    opacity: 0.4;
+}
+
+/* Switch */
+.dm-dict-root.dm-dark switch {
+    background-color: #334155;
+    border: none;
+    border-radius: 999px;
+}
+.dm-dict-root.dm-dark switch:checked {
+    background-color: #3b82f6;
+}
+
+/* Footer */
+.dm-dict-root.dm-dark .dm-footer {
+    background-color: #090e1a;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 8px 14px;
+}
+.dm-dict-root.dm-dark .dm-footer-label {
+    color: #cbd5e1;
+    font-size: 11.5px;
+}
+"""
+
+
+class DictionaryPanel(Gtk.Box):
+    """Dictionary Manager का आधुनिक UI हिस्सा — किसी भी window में लगाया जा सकता है।
+
+    मुख्य ऐप इसे सीधे कंट्रोल कर सकता है:
+      panel.apply_theme("dark" | "light")
+      panel.apply_language("hi" | "en")
+      panel.sync_from_app()
+    """
+
+    def __init__(self, theme=None, lang=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
 
-        self.user_data_dir = os.path.expanduser("~/.dm_office_tools")
+        self.user_data_dir = USER_DATA_DIR
         self.dict_dir = os.path.join(self.user_data_dir, "dictionary")
+        self.assets_dir = find_assets_dir()
 
         self.e2h_dict_file = os.path.join(self.dict_dir, E2H_FILENAME)
         self.h2e_dict_file = os.path.join(self.dict_dir, H2E_FILENAME)
         self.legacy_e2h_dict_file = os.path.join(self.dict_dir, "dictionary.txt")
 
-        # v3.8.93 — Manager ऐप की भाषा में
-        self.lang = current_ui_language()
+        self.lang = lang if lang in ("hi", "en") else current_ui_language()
+        self.theme = theme if theme in ("light", "dark") else current_ui_theme()
 
         self.current_mode = "E2H"
         self.dictionary = {}
@@ -643,13 +1090,209 @@ class DictionaryPanel(Gtk.Box):
         self.undo_stack = []
         self.categories = {}
 
+        # Dynamic icon registry: list of (Gtk.Image, icon_name, variant_mode, size)
+        self._icon_refs = []
+        self._file_monitor = None
+        self._sync_timeout_id = None
+
         os.makedirs(self.dict_dir, exist_ok=True)
         self.categories = load_categories(self.dict_dir)
 
+        self.get_style_context().add_class("dm-dict-root")
         self.apply_css()
         self.create_ui()
-        # v3.8.86 — खिड़की तुरंत दिखे; dictionary पीछे लोड हो
+        self.apply_theme(self.theme)
+        self.apply_language(self.lang)
+        self._setup_app_sync_monitor()
+
+        self.connect("destroy", self._on_destroy)
         GLib.idle_add(self._deferred_start)
+
+    # ------------------------------------------------------------
+    # Live App-Sync (Theme + Language controlled by main app)
+    # ------------------------------------------------------------
+    def _setup_app_sync_monitor(self):
+        """~/.dm_office_tools/ पर नज़र रखें — मुख्य ऐप में भाषा/थीम बदलते ही लाइव अपडेट।"""
+        try:
+            os.makedirs(self.user_data_dir, exist_ok=True)
+            gfile = Gio.File.new_for_path(self.user_data_dir)
+            monitor = gfile.monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            monitor.connect("changed", self._on_sync_dir_changed)
+            self._file_monitor = monitor
+        except Exception:
+            self._file_monitor = None
+
+    def _on_sync_dir_changed(self, _monitor, file_obj, _other_file, _event_type):
+        try:
+            name = file_obj.get_basename() if file_obj else ""
+        except Exception:
+            name = ""
+        if name not in ("ui_language", "ui_theme"):
+            return
+        if self._sync_timeout_id:
+            try:
+                GLib.source_remove(self._sync_timeout_id)
+            except Exception:
+                pass
+        self._sync_timeout_id = GLib.timeout_add(80, self._debounced_sync)
+
+    def _debounced_sync(self):
+        self._sync_timeout_id = None
+        self.sync_from_app()
+        return False
+
+    def sync_from_app(self, theme=None, lang=None):
+        """मुख्य ऐप की वर्तमान थीम और भाषा तुरंत लागू करें।"""
+        new_theme = theme if theme in ("light", "dark") else current_ui_theme()
+        new_lang = lang if lang in ("hi", "en") else current_ui_language()
+        if new_theme != self.theme:
+            self.apply_theme(new_theme)
+        if new_lang != self.lang:
+            self.apply_language(new_lang)
+
+    def _on_destroy(self, _widget):
+        if self._sync_timeout_id:
+            try:
+                GLib.source_remove(self._sync_timeout_id)
+            except Exception:
+                pass
+            self._sync_timeout_id = None
+        if self._file_monitor:
+            try:
+                self._file_monitor.cancel()
+            except Exception:
+                pass
+            self._file_monitor = None
+
+    # ------------------------------------------------------------
+    # Asset / Icon helpers
+    # ------------------------------------------------------------
+    def _load_pixbuf(self, rel_paths, size):
+        if not self.assets_dir:
+            return None
+        for rel in rel_paths:
+            full = os.path.join(self.assets_dir, rel)
+            if os.path.isfile(full):
+                try:
+                    return GdkPixbuf.Pixbuf.new_from_file_at_scale(full, size, size, True)
+                except Exception:
+                    continue
+        return None
+
+    def _resolve_icon_paths(self, icon_name, variant_mode):
+        if variant_mode == "white":
+            folder = "white"
+            fname = icon_name
+        elif variant_mode == "danger":
+            folder = "danger"
+            fname = f"{icon_name}_{self.theme}"
+        else:
+            folder = "dark" if self.theme == "dark" else "light"
+            fname = icon_name
+        return [
+            os.path.join("icons", folder, f"{fname}.svg"),
+            os.path.join("icons", folder, f"{fname}.png"),
+        ]
+
+    def make_icon(self, icon_name, variant_mode="auto", size=16):
+        img = Gtk.Image()
+        self._icon_refs.append((img, icon_name, variant_mode, size))
+        self._update_single_icon(img, icon_name, variant_mode, size)
+        return img
+
+    def _update_single_icon(self, img, icon_name, variant_mode, size):
+        pb = self._load_pixbuf(self._resolve_icon_paths(icon_name, variant_mode), size)
+        if pb is not None:
+            img.set_from_pixbuf(pb)
+            img.show()
+        else:
+            img.clear()
+            img.hide()
+
+    def _refresh_all_icons(self):
+        for img, icon_name, variant_mode, size in self._icon_refs:
+            self._update_single_icon(img, icon_name, variant_mode, size)
+
+    def load_logo_pixbuf(self, size=48):
+        return self._load_pixbuf(
+            [
+                os.path.join("logo", f"dm_logo_{size}.png"),
+                os.path.join("logo", "dm_logo_64.png"),
+                os.path.join("logo", "dm_logo_256.png"),
+                os.path.join("logo", "dm_logo_512.png"),
+            ],
+            size,
+        )
+
+    # ------------------------------------------------------------
+    # Theme & Language application (Live)
+    # ------------------------------------------------------------
+    def apply_theme(self, theme):
+        theme = "dark" if str(theme).lower() == "dark" else "light"
+        self.theme = theme
+
+        ctx = self.get_style_context()
+        ctx.remove_class("dm-light")
+        ctx.remove_class("dm-dark")
+        ctx.add_class(f"dm-{theme}")
+
+        # यदि स्वतंत्र विंडो में हैं, तो विंडो पर भी क्लास लगाएँ
+        toplevel = self.get_toplevel()
+        if isinstance(toplevel, Gtk.Window):
+            wctx = toplevel.get_style_context()
+            wctx.remove_class("dm-light")
+            wctx.remove_class("dm-dark")
+            wctx.add_class(f"dm-{theme}")
+
+        self._refresh_all_icons()
+        self._update_sync_badge()
+
+    def apply_language(self, lang):
+        lang = "en" if str(lang).lower() == "en" else "hi"
+        self.lang = lang
+
+        # Section headings
+        self.lbl_sec_direction.set_text(self.t("भाषा दिशा"))
+        self.lbl_auto_detect.set_text(self.t("Auto भाषा पहचान"))
+        self.lbl_sec_search.set_text(self.t("खोज और मोड"))
+        self.lbl_sec_details.set_text(self.t("शब्द विवरण"))
+        self.lbl_sec_tools.set_text(self.t("डेटा & प्रबंधन"))
+
+        # Tabs & Search
+        self.lbl_tab_new.set_text(self.t("नया शब्द जोड़ें"))
+        self.lbl_tab_update.set_text(self.t("सुधारें / खोजें / हटाएँ"))
+        self.search_entry.set_placeholder_text(self.t("शब्द खोजें…"))
+        self.lbl_filter_cat.set_text(self.t("श्रेणी:"))
+
+        # Update first item of search_category ("सभी श्रेणियाँ" / "All Categories")
+        active_cat = self.search_category.get_active()
+        self.search_category.remove(0)
+        self.search_category.prepend_text(self.t("सभी श्रेणियाँ"))
+        self.search_category.set_active(active_cat if active_cat >= 0 else 0)
+
+        # Form labels & buttons
+        self.apply_mode_labels()
+        self.lbl_category.set_text(self.t("श्रेणी / Category"))
+        self.lbl_btn_submit.set_text(self.t("जोड़ें / सहेजें"))
+        self.lbl_btn_clear.set_text(self.t("साफ़ करें"))
+        self.lbl_btn_delete.set_text(self.t("हटाएँ"))
+
+        # Data & Management buttons
+        self.lbl_btn_bulk.set_text(self.t("एक साथ कई शब्द"))
+        self.lbl_btn_classify.set_text(self.t("श्रेणी बाँटें"))
+
+        # Hint & Footer
+        if not self.search_query():
+            self.match_label.set_text(self.t("शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे"))
+        self.update_total_label()
+        self._update_sync_badge()
+
+    def _update_sync_badge(self):
+        if not hasattr(self, "sync_badge_label"):
+            return
+        theme_txt = "Dark" if self.theme == "dark" else "Light"
+        lang_txt = "हिन्दी" if self.lang == "hi" else "English"
+        self.sync_badge_label.set_text(f"● Synced: {theme_txt} • {lang_txt}")
 
     # ------------------------------------------------------------
     # Paths / migration / backup
@@ -684,6 +1327,11 @@ class DictionaryPanel(Gtk.Box):
             return self.h2e_dict_file
         return self.e2h_dict_file
 
+    def _set_status(self, text, color="#86efac"):
+        self.status_label.set_markup(
+            f"<span weight='bold' foreground='{color}'>{GLib.markup_escape_text(text)}</span>"
+        )
+
     def migrate_legacy_e2h_if_needed(self):
         if (
             not os.path.exists(self.e2h_dict_file)
@@ -706,10 +1354,7 @@ class DictionaryPanel(Gtk.Box):
         except Exception:
             created = None
         if created:
-            self.status_label.set_markup(
-                "<span weight='bold' foreground='#2980b9'>"
-                "🗄 आज का automatic backup बन गया</span>"
-            )
+            self._set_status(self.t("आज का automatic backup बन गया"), "#93c5fd")
 
     def backup_before_change(self):
         """हर बदलाव से पहले backup (5 मिनट के भीतर दोहराया नहीं जाता)।"""
@@ -749,10 +1394,7 @@ class DictionaryPanel(Gtk.Box):
 
         self.load_dictionary()
         self.clear_fields()
-        self.status_label.set_markup(
-            "<span weight='bold' foreground='#27ae60'>"
-            "↩ पिछला बदलाव वापस (Undo)</span>"
-        )
+        self._set_status(f"↩ {self.t('पिछला बदलाव वापस (Undo)')}", "#86efac")
 
     # ------------------------------------------------------------
     # Dictionary I/O
@@ -789,8 +1431,6 @@ class DictionaryPanel(Gtk.Box):
     def save_dictionary(self):
         try:
             write_pairs(self.current_dict_file(), self.dictionary)
-            # v3.8.86 — फ़ाइल अब हमारे ही हाथ से लिखी है, इसलिए सुझाव-सूची
-            # दोबारा पढ़कर बनाने की ज़रूरत नहीं
             self._completion_signature = self.completion_signature()
             self.update_total_label()
             return True
@@ -802,132 +1442,154 @@ class DictionaryPanel(Gtk.Box):
             return False
 
     # ------------------------------------------------------------
-    # UI
+    # UI Construction
     # ------------------------------------------------------------
     def apply_css(self):
         provider = Gtk.CssProvider()
-        provider.load_from_data(
-            b"""
-            window { background: #e9eef5; }
-            .card {
-                background: #ffffff;
-                border: 1px solid #dbe3ec;
-                border-radius: 14px;
-                padding: 12px;
-            }
-            .app-title { font-size: 20px; font-weight: bold; color: #14324f; }
-            .app-sub { font-size: 11px; color: #6b7a8f; }
-            .section { font-size: 14px; font-weight: bold; color: #14324f; }
-            .hint { font-size: 11px; color: #7b8a9a; }
-            .footer {
-                background: #14324f;
-                border-radius: 12px;
-                padding: 8px 12px;
-            }
-            .footer-label { color: #ffffff; font-size: 12px; }
-            button { border-radius: 10px; padding: 10px 14px; font-weight: bold; }
-            button.primary { background-image: none; background-color: #1e8449; color: #ffffff; }
-            button.primary:hover { background-color: #27ae60; }
-            button.danger { background-image: none; background-color: #e74c3c; color: #ffffff; }
-            button.danger:hover { background-color: #ff6b5b; }
-            button.undo { background-image: none; background-color: #16a085; color: #ffffff; }
-            button.undo:hover { background-color: #1abc9c; }
-            button.clearbtn { background-image: none; background-color: #c0392b; color: #ffffff; }
-            button.clearbtn:hover { background-color: #e74c3c; }
-            button.tool { background-image: none; background-color: #2980b9; color: #ffffff; }
-            button.tool:hover { background-color: #3498db; }
-            button.tool-warm { background-image: none; background-color: #d68910; color: #ffffff; }
-            button.tool-warm:hover { background-color: #f39c12; }
-            button.tool-red { background-image: none; background-color: #cb4335; color: #ffffff; }
-            button.tool-red:hover { background-color: #e74c3c; }
-            entry { border-radius: 10px; padding: 8px; }
-            """
-        )
-        # v3.8.15 — Dashboard का CSS (APPLICATION = 600) इससे ऊपर रहे, वरना
-        # Manager खोलने पर Dashboard के गोल बटन अपना रंग-रूप खो देते हैं।
+        provider.load_from_data(MODERN_CSS)
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), provider,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION - 1,
         )
 
-    def make_card(self, title_text=None):
-        """सफ़ेद गोल card, ऊपर छोटा heading।"""
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        card.get_style_context().add_class("card")
+    def make_card(self, title_text=None, icon_name=None):
+        """आधुनिक गोल कार्ड, ऊपर साफ आइकन + हेडिंग।"""
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card.get_style_context().add_class("dm-card")
+        title_label = None
         if title_text:
-            label = Gtk.Label(label=title_text)
-            label.set_xalign(0)
-            label.get_style_context().add_class("section")
-            card.pack_start(label, False, False, 0)
-        return card
+            head_row = Gtk.Box(spacing=8)
+            if icon_name:
+                head_row.pack_start(self.make_icon(icon_name, "auto", 16), False, False, 0)
+            title_label = Gtk.Label(label=title_text)
+            title_label.set_xalign(0)
+            title_label.get_style_context().add_class("dm-section-title")
+            head_row.pack_start(title_label, False, False, 0)
+            card.pack_start(head_row, False, False, 0)
+        return card, title_label
 
-    def make_button(self, text, name, callback, css_class="primary"):
-        button = Gtk.Button(label=text)
+    def make_icon_button(self, text, name, callback, css_class, icon_name, icon_variant="auto"):
+        button = Gtk.Button()
         button.set_name(name)
         button.get_style_context().add_class(css_class)
+        box = Gtk.Box(spacing=6)
+        box.set_halign(Gtk.Align.CENTER)
+        icon = self.make_icon(icon_name, icon_variant, 15)
+        lbl = Gtk.Label(label=text)
+        box.pack_start(icon, False, False, 0)
+        box.pack_start(lbl, False, False, 0)
+        button.add(box)
         button.connect("clicked", callback)
-        return button
+        return button, lbl
 
     def create_ui(self):
-        outer = self
-        outer.set_border_width(12)
+        self.set_border_width(12)
 
-        # ---------- header ----------
-        header = self.make_card()
-        title = Gtk.Label(label="📖 Dictionary Manager")
+        # ---------- 1. Compact Navy Header ----------
+        header = Gtk.Box(spacing=12)
+        header.get_style_context().add_class("dm-header")
+
+        logo_pb = self.load_logo_pixbuf(44)
+        if logo_pb is not None:
+            logo_img = Gtk.Image.new_from_pixbuf(logo_pb)
+            header.pack_start(logo_img, False, False, 0)
+
+        title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title_box.set_valign(Gtk.Align.CENTER)
+        title = Gtk.Label(label="Dictionary Manager")
         title.set_xalign(0)
-        title.get_style_context().add_class("app-title")
-        subtitle = Gtk.Label(
-            label=f"DM Office Translator {APP_VERSION} — नए शब्द जोड़ें, सुधारें, backup लें"
-        )
+        title.get_style_context().add_class("dm-header-title")
+        subtitle = Gtk.Label(label=f"DM Office Translator • v{APP_VERSION}")
         subtitle.set_xalign(0)
-        subtitle.get_style_context().add_class("app-sub")
-        header.pack_start(title, False, False, 0)
-        header.pack_start(subtitle, False, False, 0)
-        outer.pack_start(header, False, False, 0)
+        subtitle.get_style_context().add_class("dm-header-sub")
+        title_box.pack_start(title, False, False, 0)
+        title_box.pack_start(subtitle, False, False, 0)
+        header.pack_start(title_box, True, True, 0)
 
-        # ---------- भाषा दिशा ----------
-        lang_card = self.make_card(self.t("भाषा दिशा"))
-        lang_row = Gtk.Box(spacing=14)
+        sync_pill = Gtk.Box()
+        sync_pill.set_valign(Gtk.Align.CENTER)
+        sync_pill.get_style_context().add_class("dm-sync-badge")
+        self.sync_badge_label = Gtk.Label()
+        self.sync_badge_label.get_style_context().add_class("dm-sync-text")
+        sync_pill.pack_start(self.sync_badge_label, False, False, 0)
+        header.pack_end(sync_pill, False, False, 0)
+
+        self.pack_start(header, False, False, 0)
+
+        # ---------- 2. Language Direction Card ----------
+        lang_card, self.lbl_sec_direction = self.make_card(self.t("भाषा दिशा"), "translate")
+        lang_row = Gtk.Box(spacing=12)
+
+        seg_box = Gtk.Box(spacing=4)
+        seg_box.get_style_context().add_class("dm-seg-box")
         self.rb_e2h = Gtk.RadioButton.new_with_label_from_widget(None, "English → Hindi")
         self.rb_h2e = Gtk.RadioButton.new_with_label_from_widget(self.rb_e2h, "Hindi → English")
-        self.rb_e2h.connect("toggled", self.on_dictionary_mode_changed)
-        self.rb_h2e.connect("toggled", self.on_dictionary_mode_changed)
-        self.chk_auto = Gtk.CheckButton(label=self.t("Auto भाषा पहचान"))
-        self.chk_auto.set_active(True)
-        lang_row.pack_start(self.rb_e2h, False, False, 0)
-        lang_row.pack_start(self.rb_h2e, False, False, 0)
-        lang_row.pack_start(self.chk_auto, False, False, 0)
-        lang_card.pack_start(lang_row, False, False, 0)
-        outer.pack_start(lang_card, False, False, 0)
+        for rb in (self.rb_e2h, self.rb_h2e):
+            rb.set_mode(False)
+            rb.get_style_context().add_class("dm-seg-btn")
+            rb.connect("toggled", self.on_dictionary_mode_changed)
+            seg_box.pack_start(rb, False, False, 0)
+        lang_row.pack_start(seg_box, False, False, 0)
 
-        # ---------- काम का चुनाव + खोज ----------
-        action_card = self.make_card()
-        action_row = Gtk.Box(spacing=10, homogeneous=True)
-        self.rb_new = Gtk.RadioButton.new_with_label_from_widget(None, self.t("➕ नया शब्द जोड़ें"))
-        self.rb_update = Gtk.RadioButton.new_with_label_from_widget(
-            self.rb_new, self.t("✏️ शब्द सुधारें / खोजें और हटाएँ")
-        )
+        auto_box = Gtk.Box(spacing=8)
+        auto_box.set_valign(Gtk.Align.CENTER)
+        self.lbl_auto_detect = Gtk.Label(label=self.t("Auto भाषा पहचान"))
+        self.lbl_auto_detect.get_style_context().add_class("dm-field-label")
+        self.chk_auto = Gtk.Switch()
+        self.chk_auto.set_active(True)
+        self.chk_auto.set_valign(Gtk.Align.CENTER)
+        auto_box.pack_start(self.lbl_auto_detect, False, False, 0)
+        auto_box.pack_start(self.chk_auto, False, False, 0)
+        lang_row.pack_end(auto_box, False, False, 0)
+
+        lang_card.pack_start(lang_row, False, False, 0)
+        self.pack_start(lang_card, False, False, 0)
+
+        # ---------- 3. Search & Navigation Card ----------
+        action_card, self.lbl_sec_search = self.make_card(self.t("खोज और मोड"), "search")
+        tab_box = Gtk.Box(spacing=6, homogeneous=True)
+        tab_box.get_style_context().add_class("dm-tab-box")
+
+        self.rb_new = Gtk.RadioButton.new_from_widget(None)
+        self.rb_new.set_mode(False)
+        self.rb_new.get_style_context().add_class("dm-tab-btn")
+        new_inner = Gtk.Box(spacing=6)
+        new_inner.set_halign(Gtk.Align.CENTER)
+        new_inner.pack_start(self.make_icon("add", "auto", 14), False, False, 0)
+        self.lbl_tab_new = Gtk.Label(label=self.t("नया शब्द जोड़ें"))
+        new_inner.pack_start(self.lbl_tab_new, False, False, 0)
+        self.rb_new.add(new_inner)
+
+        self.rb_update = Gtk.RadioButton.new_from_widget(self.rb_new)
+        self.rb_update.set_mode(False)
+        self.rb_update.get_style_context().add_class("dm-tab-btn")
+        upd_inner = Gtk.Box(spacing=6)
+        upd_inner.set_halign(Gtk.Align.CENTER)
+        upd_inner.pack_start(self.make_icon("edit", "auto", 14), False, False, 0)
+        self.lbl_tab_update = Gtk.Label(label=self.t("सुधारें / खोजें / हटाएँ"))
+        upd_inner.pack_start(self.lbl_tab_update, False, False, 0)
+        self.rb_update.add(upd_inner)
+
         self.rb_new.connect("toggled", self.on_mode_changed)
         self.rb_update.connect("toggled", self.on_mode_changed)
-        action_row.pack_start(self.rb_new, True, True, 0)
-        action_row.pack_start(self.rb_update, True, True, 0)
-        action_card.pack_start(action_row, False, False, 0)
+        tab_box.pack_start(self.rb_new, True, True, 0)
+        tab_box.pack_start(self.rb_update, True, True, 0)
+        action_card.pack_start(tab_box, False, False, 0)
 
-        self.search_frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        # Search frame (shown in Edit/Search mode)
+        self.search_frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.search_entry = Gtk.Entry()
-        self.search_entry.set_placeholder_text(self.t("🔍 शब्द खोजें…"))
+        self.search_entry.set_placeholder_text(self.t("शब्द खोजें…"))
+        self.search_entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "edit-find-symbolic")
         self.search_entry.connect("changed", self.on_search_changed)
-        # v3.8.89 — हिन्दी टाइपिंग में अक्षर पहले "preedit" में रहता है;
-        # तब तक entry खाली रहती है, इसलिए उसे भी पढ़ें
         self.search_entry.connect("preedit-changed", self.on_search_preedit)
         self.search_entry.connect("activate", self.on_search_activate)
         self.search_frame.pack_start(self.search_entry, False, False, 0)
 
-        # v3.8.60 — श्रेणी के अनुसार छाँटें (मौजूदा dictionary ही, कोई नया फ़ॉर्मैट नहीं)
-        filter_row = Gtk.Box(spacing=6)
-        filter_label = Gtk.Label(label=self.t("श्रेणी:"))
-        filter_row.pack_start(filter_label, False, False, 0)
+        filter_row = Gtk.Box(spacing=8)
+        self.lbl_filter_cat = Gtk.Label(label=self.t("श्रेणी:"))
+        self.lbl_filter_cat.get_style_context().add_class("dm-field-label")
+        filter_row.pack_start(self.lbl_filter_cat, False, False, 0)
 
         self.search_category = Gtk.ComboBoxText()
         self.search_category.append_text(self.t("सभी श्रेणियाँ"))
@@ -951,114 +1613,141 @@ class DictionaryPanel(Gtk.Box):
         self.completion.connect("match-selected", self.on_completion_selected)
         self.search_entry.set_completion(self.completion)
 
-        self.match_label = Gtk.Label()
+        self.match_label = Gtk.Label(label=self.t("शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे"))
         self.match_label.set_xalign(0)
-        self.match_label.get_style_context().add_class("hint")
-        self.match_label.set_markup(
-            "<span size='small'>शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे</span>"
-        )
+        self.match_label.get_style_context().add_class("dm-hint")
         self.search_frame.pack_start(self.match_label, False, False, 0)
         action_card.pack_start(self.search_frame, False, False, 0)
-        outer.pack_start(action_card, False, False, 0)
+        self.pack_start(action_card, False, False, 0)
 
-        # ---------- शब्द विवरण ----------
-        details_card = self.make_card(self.t("शब्द विवरण"))
-        form = Gtk.Grid(column_spacing=12, row_spacing=10)
-        form.set_hexpand(True)
-        self.lbl_first = Gtk.Label(label="English Word")
+        # ---------- 4. Word Details Card + Primary Action Buttons ----------
+        details_card, self.lbl_sec_details = self.make_card(self.t("शब्द विवरण"), "tag")
+
+        self.lbl_first = Gtk.Label(label="English Word / Phrase")
         self.lbl_first.set_xalign(0)
-        self.lbl_first.set_width_chars(14)
+        self.lbl_first.get_style_context().add_class("dm-field-label")
         self.first_entry = Gtk.Entry()
         self.first_entry.set_hexpand(True)
         self.first_entry.connect("changed", self.on_key_typed)
 
-        self.lbl_second = Gtk.Label(label="Hindi Meaning")
+        self.lbl_second = Gtk.Label(label="Hindi Meaning / Translation")
         self.lbl_second.set_xalign(0)
-        self.lbl_second.set_width_chars(14)
+        self.lbl_second.get_style_context().add_class("dm-field-label")
         self.second_entry = Gtk.Entry()
         self.second_entry.set_hexpand(True)
 
         self.lbl_category = Gtk.Label(label=self.t("श्रेणी / Category"))
         self.lbl_category.set_xalign(0)
-        self.lbl_category.set_width_chars(14)
+        self.lbl_category.get_style_context().add_class("dm-field-label")
         self.category_combo = Gtk.ComboBoxText()
         self.category_combo.set_hexpand(True)
         for category in CATEGORIES:
             self.category_combo.append_text(category)
         self.category_combo.set_active(0)
 
-        form.attach(self.lbl_first, 0, 0, 1, 1)
-        form.attach(self.first_entry, 1, 0, 1, 1)
-        form.attach(self.lbl_second, 0, 1, 1, 1)
-        form.attach(self.second_entry, 1, 1, 1, 1)
-        form.attach(self.lbl_category, 0, 2, 1, 1)
-        form.attach(self.category_combo, 1, 2, 1, 1)
-        details_card.pack_start(form, True, True, 0)
-        outer.pack_start(details_card, False, False, 0)
+        field_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        field_box.pack_start(self.lbl_first, False, False, 0)
+        field_box.pack_start(self.first_entry, False, False, 0)
+        field_box.pack_start(self.lbl_second, False, False, 2)
+        field_box.pack_start(self.second_entry, False, False, 0)
+        field_box.pack_start(self.lbl_category, False, False, 2)
+        field_box.pack_start(self.category_combo, False, False, 0)
+        details_card.pack_start(field_box, False, False, 0)
 
-        # ---------- मुख्य बटन ----------
+        # Action Buttons row inside Word Details card
         buttons = Gtk.Box(spacing=8)
-        self.btn_submit = self.make_button(
-            self.t("💾 जोड़ें / सहेजें"), "submit", self.on_submit, "primary"
+        buttons.set_margin_top(4)
+        self.btn_submit, self.lbl_btn_submit = self.make_icon_button(
+            self.t("जोड़ें / सहेजें"), "submit", self.on_submit, "dm-btn-primary", "check", "white"
         )
-        self.btn_delete = self.make_button(self.t("🗑 हटाएँ"), "delete", self.on_delete, "danger")
-        self.btn_undo = self.make_button("↩ Undo", "undo", self.on_undo, "undo")
-        self.btn_clear = self.make_button(
-            self.t("✖ साफ़ करें"), "clear", lambda *_: self.clear_fields(), "clearbtn"
+        self.btn_undo, _ = self.make_icon_button(
+            "Undo", "undo", self.on_undo, "dm-btn-outline", "undo", "auto"
         )
-        for button in (self.btn_submit, self.btn_delete, self.btn_undo, self.btn_clear):
-            buttons.pack_start(button, True, True, 0)
-        outer.pack_start(buttons, False, False, 0)
+        self.btn_clear, self.lbl_btn_clear = self.make_icon_button(
+            self.t("साफ़ करें"), "clear", lambda *_: self.clear_fields(), "dm-btn-outline", "clear", "auto"
+        )
+        self.btn_delete, self.lbl_btn_delete = self.make_icon_button(
+            self.t("हटाएँ"), "delete", self.on_delete, "dm-btn-danger", "delete", "danger"
+        )
+        for btn in (self.btn_submit, self.btn_undo, self.btn_clear, self.btn_delete):
+            buttons.pack_start(btn, True, True, 0)
+        details_card.pack_start(buttons, False, False, 0)
+        self.pack_start(details_card, False, False, 0)
 
-        # ---------- डेटा & प्रबंधन ----------
-        tools_card = self.make_card(self.t("डेटा & प्रबंधन"))
+        # ---------- 5. Data & Management Card ----------
+        tools_card, self.lbl_sec_tools = self.make_card(self.t("डेटा & प्रबंधन"), "database")
         tools = Gtk.Box(spacing=8)
-        self.btn_bulk = self.make_button(
-            self.t("📋 एक साथ कई शब्द"), "bulk", self.on_bulk_add, "tool"
+        self.btn_bulk, self.lbl_btn_bulk = self.make_icon_button(
+            self.t("एक साथ कई शब्द"), "bulk", self.on_bulk_add, "dm-btn-outline", "bulk_add", "auto"
         )
-        self.btn_import = self.make_button("📥 Import", "import", self.on_import, "tool-warm")
-        self.btn_export = self.make_button("📤 Export", "export", self.on_export, "tool-red")
-        self.btn_backup = self.make_button("🗄 Backups", "backup", self.on_backups, "tool-warm")
-        # v3.8.59 — पहले से मौजूद शब्दों को श्रेणी में बाँटें
-        self.btn_classify = self.make_button(
-            self.t("🏷 श्रेणी बाँटें"), "classify", self.on_classify_all, "tool"
+        self.btn_import, _ = self.make_icon_button(
+            "Import", "import", self.on_import, "dm-btn-outline", "import", "auto"
         )
-        for button in (self.btn_bulk, self.btn_import, self.btn_export,
-                       self.btn_backup, self.btn_classify):
-            tools.pack_start(button, True, True, 0)
+        self.btn_export, _ = self.make_icon_button(
+            "Export", "export", self.on_export, "dm-btn-outline", "export", "auto"
+        )
+        self.btn_backup, _ = self.make_icon_button(
+            "Backups", "backup", self.on_backups, "dm-btn-outline", "backups", "auto"
+        )
+        self.btn_classify, self.lbl_btn_classify = self.make_icon_button(
+            self.t("श्रेणी बाँटें"), "classify", self.on_classify_all, "dm-btn-outline", "classify", "auto"
+        )
+        for btn in (self.btn_bulk, self.btn_import, self.btn_export, self.btn_backup, self.btn_classify):
+            tools.pack_start(btn, True, True, 0)
         tools_card.pack_start(tools, False, False, 0)
-        outer.pack_start(tools_card, False, False, 0)
 
-        # ---------- footer ----------
+        self.stats_summary_label = Gtk.Label()
+        self.stats_summary_label.set_xalign(0)
+        self.stats_summary_label.get_style_context().add_class("dm-stats-label")
+        tools_card.pack_start(self.stats_summary_label, False, False, 2)
+        self.pack_start(tools_card, False, False, 0)
+
+        # ---------- 6. Slim Status Footer ----------
         footer = Gtk.Box(spacing=10)
-        footer.get_style_context().add_class("footer")
+        footer.get_style_context().add_class("dm-footer")
         self.status_label = Gtk.Label()
         self.status_label.set_xalign(0)
-        self.status_label.get_style_context().add_class("footer-label")
-        self.status_label.set_markup("<span>तैयार</span>")
+        self.status_label.get_style_context().add_class("dm-footer-label")
+        self._set_status(f"✓ {self.t('तैयार')}", "#86efac")
         self.total_label = Gtk.Label()
         self.total_label.set_xalign(1)
-        self.total_label.get_style_context().add_class("footer-label")
+        self.total_label.get_style_context().add_class("dm-footer-label")
         footer.pack_start(self.status_label, True, True, 0)
         footer.pack_end(self.total_label, False, False, 0)
-        outer.pack_start(footer, False, False, 0)
+        self.pack_end(footer, False, False, 0)
 
         self.update_action_state()
 
+    def _count_dict_entries(self, path, mode):
+        try:
+            data = {k: v for k, v in load_pairs(path).items() if v}
+            if dict_block is not None:
+                for b in dict_block.blocked_keys(mode):
+                    data.pop(b, None)
+            return len(data)
+        except Exception:
+            return 0
+
     def update_total_label(self):
         filename = os.path.basename(self.current_dict_file())
+        count = len(self.dictionary)
         self.total_label.set_markup(
-            f"<span size='small'>कुल entries: "
-            f"<b>{len(self.dictionary)}</b> — {filename}</span>"
+            f"<span size='small'>{self.t('कुल entries')}: "
+            f"<b>{count:,}</b> • {filename}</span>"
         )
+        # Update combined summary line inside Data & Management card
+        if hasattr(self, "stats_summary_label"):
+            e2h_cnt = count if self.current_mode == "E2H" else self._count_dict_entries(self.e2h_dict_file, "E2H")
+            h2e_cnt = count if self.current_mode == "H2E" else self._count_dict_entries(self.h2e_dict_file, "H2E")
+            total = e2h_cnt + h2e_cnt
+            self.stats_summary_label.set_text(
+                f"English-Hindi: {e2h_cnt:,}  •  Hindi-English: {h2e_cnt:,}  •  "
+                f"{self.t('कुल entries')}: {total:,}"
+            )
 
     def update_action_state(self):
         updating = self.rb_update.get_active()
         self.btn_delete.set_sensitive(updating)
-
-        # खोज वाला हिस्सा सिर्फ़ self.t("शब्द सुधारें / खोजें") मोड में।
-        # v3.1.4 — no_show_all हटा दिया; अब show_all()/hide() सीधे काम करते हैं
-        # और window खुलने के बाद main() फिर से state लगाता है।
         if updating:
             self.search_frame.show_all()
         else:
@@ -1079,18 +1768,15 @@ class DictionaryPanel(Gtk.Box):
         self.apply_mode_labels()
         self.load_dictionary()
         self.clear_fields()
-        self.status_label.set_markup(
-            "<span weight='bold' foreground='#27ae60'>"
-            f"✔ Dictionary: {os.path.basename(self.current_dict_file())}</span>"
-        )
+        self._set_status(f"✓ Dictionary: {os.path.basename(self.current_dict_file())}", "#86efac")
 
     def apply_mode_labels(self):
         if self.current_mode == "H2E":
-            self.lbl_first.set_text("Hindi Word")
-            self.lbl_second.set_text("English Meaning")
+            self.lbl_first.set_text(self.t("Hindi Word / Phrase"))
+            self.lbl_second.set_text(self.t("English Meaning / Translation"))
         else:
-            self.lbl_first.set_text("English Word")
-            self.lbl_second.set_text("Hindi Meaning")
+            self.lbl_first.set_text(self.t("English Word / Phrase"))
+            self.lbl_second.set_text(self.t("Hindi Meaning / Translation"))
 
     def on_key_typed(self, widget):
         """टाइप करते ही भाषा पहचानें और सही dictionary चुनें।"""
@@ -1107,9 +1793,8 @@ class DictionaryPanel(Gtk.Box):
         else:
             self.rb_e2h.set_active(True)
 
-        self.status_label.set_markup(
-            "<span weight='bold' foreground='#2980b9'>"
-            f"🔎 भाषा पहचानी गई — {os.path.basename(self.current_dict_file())}</span>"
+        self._set_status(
+            f"Auto-Detected → {os.path.basename(self.current_dict_file())}", "#93c5fd"
         )
 
     def on_mode_changed(self, widget):
@@ -1118,13 +1803,9 @@ class DictionaryPanel(Gtk.Box):
         self.clear_fields()
         self.update_action_state()
         if self.rb_new.get_active():
-            self.status_label.set_markup(
-                "<span weight='bold' foreground='#27ae60'>✔ नया शब्द जोड़ें</span>"
-            )
+            self._set_status(f"✓ {self.t('नया शब्द जोड़ें')}", "#86efac")
         else:
-            self.status_label.set_markup(
-                "<span weight='bold' foreground='#e67e22'>🔍 शब्द खोजें</span>"
-            )
+            self._set_status(f"🔍 {self.t('शब्द खोजें…')}", "#fcd34d")
             self.update_suggestions()
 
     # ------------------------------------------------------------
@@ -1155,9 +1836,6 @@ class DictionaryPanel(Gtk.Box):
     def _run_search(self):
         self._search_source = None
         self.update_suggestions()
-
-        # v3.8.88 — model बदलने के बाद popup अपने आप नहीं खुलता,
-        # इसलिए साफ़-साफ़ दिखाएँ
         try:
             if (
                 self.search_query()
@@ -1174,7 +1852,7 @@ class DictionaryPanel(Gtk.Box):
         parts = []
         paths = [self.e2h_dict_file, self.h2e_dict_file]
         if dict_block is not None:
-            paths.append(dict_block.BLOCK_FILE)   # v3.10.0
+            paths.append(dict_block.BLOCK_FILE)
 
         for path in paths:
             try:
@@ -1188,48 +1866,37 @@ class DictionaryPanel(Gtk.Box):
         """v3.8.59 — नया शब्द जोड़ने पर पूरा model दोबारा न बनाएँ।"""
         if not key:
             return
-
-        # v3.9.9 — यह शब्द फिर जोड़ा गया है, तो पुराना "हटाया हुआ" निशान हटाएँ
         if dict_block is not None:
             try:
                 dict_block.unblock(self.current_mode, key)
             except OSError:
                 pass
         key_mode = getattr(self, "key_mode", None)
-        if key_mode is None:
-            return
-        if key in key_mode:
+        if key_mode is None or key in key_mode:
             return
         key_mode[key] = self.current_mode
         keys = getattr(self, "all_keys", [])
         keys.append(key)
         keys.sort()
         self.all_keys = keys
+        self._lower_keys = [(k, k.casefold()) for k in self.all_keys]
 
     def forget_key(self, key):
         """v3.9.7 — हटाया/बदला हुआ शब्द सुझाव-सूची से भी हटे।"""
         if not key:
             return
-
         key_mode = getattr(self, "key_mode", None)
         if key_mode is not None:
             key_mode.pop(key, None)
-
         keys = getattr(self, "all_keys", None)
         if keys is not None:
             self.all_keys = [k for k in keys if k != key]
-
         lower_keys = getattr(self, "_lower_keys", None)
         if lower_keys is not None:
             self._lower_keys = [(k, low) for k, low in lower_keys if k != key]
 
     def refresh_completion_model(self):
-        """दोनों dictionary के शब्द याद रखें (v3.8.42)।
-
-        पहले सिर्फ़ मौजूदा dictionary के keys लिए जाते थे, इसलिए H2E में
-        हिन्दी शब्द खोजने पर सुझाव नहीं आते थे। अब E2H (अंग्रेज़ी) और
-        H2E (हिन्दी) — दोनों के keys सुझाव में हैं।
-        """
+        """दोनों dictionary के शब्द याद रखें (v3.8.42)।"""
         signature = self.completion_signature()
         if (
             getattr(self, "_completion_signature", None) == signature
@@ -1251,27 +1918,19 @@ class DictionaryPanel(Gtk.Box):
 
         self.key_mode = key_mode
         self.all_keys = sorted(key_mode)
-        # v3.8.86 — हर अक्षर पर casefold() न करना पड़े
         self._lower_keys = [(k, k.casefold()) for k in self.all_keys]
         self._completion_signature = signature
         self.suggestion_store.clear()
 
     def completion_match(self, _completion, _key, _tree_iter, _data=None):
-        """Model पहले से filter है, इसलिए यहाँ हर पंक्ति मान्य है।
-
-        v3.1.2 — पहले match_func से छानने की कोशिश में पूरी dictionary
-        दिख रही थी; अब model में सिर्फ़ मिलते शब्द भरे जाते हैं।
-        """
         return True
 
     def on_completion_selected(self, _completion, model, tree_iter):
-        """सुझाव सूची से चुना गया शब्द सीधे form में भरें।"""
         key = model[tree_iter][0]
         self.load_record(key)
         return True
 
     def on_search_activate(self, _entry):
-        """Enter दबाने पर पहला मिलता शब्द खोलें।"""
         query = self.search_query().casefold()
         if not query:
             return
@@ -1299,24 +1958,17 @@ class DictionaryPanel(Gtk.Box):
         else:
             self.category_combo.set_active(0)
 
-        self.status_label.set_markup(
-            "<span weight='bold' color='#b9f6ca'>✔ चुना गया: "
-            f"{key}</span>"
-        )
+        self._set_status(f"✓ Selected: {key}", "#86efac")
 
     def update_suggestions(self):
-        """टाइप करते ही model में सिर्फ़ मिलते शब्द भरें (popup अपने आप)।"""
         if not hasattr(self, "suggestion_store"):
             return
 
         self.suggestion_store.clear()
-
         if not self.rb_update.get_active():
             return
 
         query = self.search_query().casefold()
-
-        # v3.8.60 — चुनी हुई श्रेणी (0 = सभी श्रेणियाँ)
         chosen_index = 0
         if getattr(self, "search_category", None) is not None:
             chosen_index = self.search_category.get_active()
@@ -1327,20 +1979,19 @@ class DictionaryPanel(Gtk.Box):
                 return True
             return self.categories.get((self.current_mode, key)) == chosen_category
 
+        accent = "#60a5fa" if self.theme == "dark" else "#2563eb"
+        err_col = "#f87171" if self.theme == "dark" else "#dc2626"
+
         if not query:
             if chosen_category is None:
-                self.match_label.set_markup(
-                    "<span size='small'>शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे</span>"
-                )
+                self.match_label.set_text(self.t("शब्द लिखना शुरू करें — सुझाव अपने आप दिखेंगे"))
                 return
 
-            # श्रेणी चुनी है और खोज खाली है — उस श्रेणी के शब्द दिखाएँ
             matches = [key for key in getattr(self, "all_keys", []) if in_category(key)]
-
             if not matches:
                 self.match_label.set_markup(
-                    "<span size='small' color='#c0392b'>इस श्रेणी में कोई शब्द नहीं "
-                    "(🏷 श्रेणी बाँटें दबाएँ)</span>"
+                    f"<span size='small' foreground='{err_col}'>"
+                    f"{self.t('कोई शब्द नहीं मिला')}</span>"
                 )
                 return
 
@@ -1348,10 +1999,9 @@ class DictionaryPanel(Gtk.Box):
                 self.suggestion_store.append([key])
 
             self.match_label.set_markup(
-                f"<span size='small' color='#2980b9'>{chosen_category.split(' (')[0]}: "
-                f"{len(matches)} शब्द"
-                f"{'' if len(matches) <= 50 else ' (पहले 50 दिख रहे हैं)'}"
-                " — सूची से चुनें</span>"
+                f"<span size='small' foreground='{accent}'>"
+                f"{GLib.markup_escape_text(chosen_category.split(' (')[0])}: "
+                f"{len(matches)}{'' if len(matches) <= 50 else ' (top 50)'}</span>"
             )
             return
 
@@ -1360,9 +2010,7 @@ class DictionaryPanel(Gtk.Box):
             lower_keys = [(k, k.casefold()) for k in getattr(self, "all_keys", [])]
             self._lower_keys = lower_keys
 
-        # v3.8.88 — पहले वे शब्द जो लिखे हुए अक्षरों से शुरू होते हैं
-        starts = []
-        contains = []
+        starts, contains = [], []
         for key, lowered in lower_keys:
             if query in lowered and in_category(key):
                 if lowered.startswith(query):
@@ -1371,22 +2019,19 @@ class DictionaryPanel(Gtk.Box):
                     contains.append(key)
 
         matches = starts + contains
-
         if not matches:
             self.match_label.set_markup(
-                "<span size='small' color='#c0392b'>कोई शब्द नहीं मिला</span>"
+                f"<span size='small' foreground='{err_col}'>{self.t('कोई शब्द नहीं मिला')}</span>"
             )
             return
 
         for key in matches[:50]:
             self.suggestion_store.append([key])
 
-        shown = len(matches) if len(matches) <= 50 else 50
-        preview = " · ".join(matches[:5])
+        preview = GLib.markup_escape_text(" · ".join(matches[:5]))
         self.match_label.set_markup(
-            f"<span size='small' color='#2980b9'>{len(matches)} शब्द मिले"
-            f"{'' if len(matches) <= 50 else f' (पहले {shown} दिख रहे हैं)'}"
-            f" — {preview}</span>"
+            f"<span size='small' foreground='{accent}'>"
+            f"{len(matches)} matches — {preview}</span>"
         )
 
         if len(matches) == 1 and len(query) >= 2:
@@ -1414,7 +2059,7 @@ class DictionaryPanel(Gtk.Box):
         self.second_entry.set_text("")
         self.original_key = None
         self.category_combo.set_active(0)
-        self.status_label.set_markup("<span color='#7f8c8d'>तैयार</span>")
+        self._set_status(f"✓ {self.t('तैयार')}", "#86efac")
 
     # ------------------------------------------------------------
     # Add / update / delete
@@ -1451,9 +2096,7 @@ class DictionaryPanel(Gtk.Box):
                     return
                 self.store_category(duplicate)
                 self.clear_fields()
-                self.status_label.set_markup(
-                    "<span weight='bold' foreground='#27ae60'>✔ मौजूदा entry बदल दी गई</span>"
-                )
+                self._set_status(f"✓ {self.t('मौजूदा entry बदल दी गई')}", "#86efac")
                 self.show_message(
                     Gtk.MessageType.INFO,
                     self.t("शब्द सुधार दिया गया"),
@@ -1469,11 +2112,9 @@ class DictionaryPanel(Gtk.Box):
                 return
 
             self.store_category(first)
-            self.note_key(first)          # v3.8.59 — बिना पूरा model बनाए
+            self.note_key(first)
             self.clear_fields()
-            self.status_label.set_markup(
-                "<span weight='bold' foreground='#27ae60'>✔ नया शब्द जुड़ गया</span>"
-            )
+            self._set_status(f"✓ {self.t('नया शब्द जुड़ गया')}", "#86efac")
             self.show_message(
                 Gtk.MessageType.INFO,
                 self.t("शब्द जोड़ दिया गया"),
@@ -1520,9 +2161,7 @@ class DictionaryPanel(Gtk.Box):
         self.original_key = None
         self.clear_fields()
         self.update_suggestions()
-        self.status_label.set_markup(
-            "<span weight='bold' foreground='#27ae60'>✔ शब्द सुधार दिया गया</span>"
-        )
+        self._set_status(f"✓ {self.t('शब्द सुधार दिया गया')}", "#86efac")
         self.show_message(
             Gtk.MessageType.INFO,
             self.t("शब्द सुधार दिया गया"),
@@ -1546,8 +2185,7 @@ class DictionaryPanel(Gtk.Box):
         self.push_undo()
         self.backup_before_change()
 
-        # v3.10.1 — user dictionary में खाली अर्थ वाली पंक्ति लिखें (tombstone),
-        # ताकि system dictionary की वही entry भी दब जाए
+        # v3.10.1 — user dictionary में खाली अर्थ वाली पंक्ति लिखें (tombstone)
         value = self.dictionary.pop(key, None)
         self.dictionary[key] = ""
         saved = self.save_dictionary()
@@ -1564,21 +2202,16 @@ class DictionaryPanel(Gtk.Box):
         except OSError:
             pass
 
-        # v3.9.9 — system dictionary में भी यही शब्द हो तो उसे भी छिपाएँ
         if dict_block is not None:
             try:
                 dict_block.block(self.current_mode, key)
             except OSError:
                 pass
 
-        # v3.9.7 — सुझाव-सूची से भी हटाएँ, वरना फिर दिखता रहता है
         self.forget_key(key)
-
         self.clear_fields()
         self.update_suggestions()
-        self.status_label.set_markup(
-            "<span weight='bold' foreground='#27ae60'>✔ शब्द हटा दिया गया</span>"
-        )
+        self._set_status(f"✓ {self.t('शब्द हटा दिया गया')}", "#86efac")
         self.show_message(
             Gtk.MessageType.INFO,
             self.t("शब्द हटा दिया गया"),
@@ -1586,22 +2219,23 @@ class DictionaryPanel(Gtk.Box):
         )
 
     # ------------------------------------------------------------
-    # Bulk add / import / export / backups
+    # Bulk add / import / export / backups / classify
     # ------------------------------------------------------------
     def on_bulk_add(self, _widget):
-        # v3.8.98 — पिछड़ी हुई लोड पूरी करें, वरना duplicate पहचान नहीं होती
         if not getattr(self, "dictionary", None):
             self.load_dictionary()
 
         dialog = Gtk.Dialog(
-            title=self.t("एक साथ कई शब्द जोड़ें"), transient_for=self.dialog_parent(), modal=True
+            title=self.t("एक साथ कई शब्द जोड़ें"),
+            transient_for=self.dialog_parent(),
+            modal=True,
         )
         dialog.set_default_size(560, 420)
         dialog.add_button(self.t("रद्द करें"), Gtk.ResponseType.CANCEL)
         dialog.add_button(self.t("जोड़ें"), Gtk.ResponseType.OK)
 
         box = dialog.get_content_area()
-        # v3.10.4 — भाषा शब्दों से अपने आप तय होगी, इसलिए यहाँ नाम नहीं लिखते
+        box.set_border_width(12)
         target_label = Gtk.Label()
         target_label.set_markup(
             "<b>भाषा अपने आप पहचानी जाएगी</b> — जोड़ते समय बताया जाएगा कि "
@@ -1609,7 +2243,7 @@ class DictionaryPanel(Gtk.Box):
         )
         target_label.set_xalign(0)
         target_label.set_line_wrap(True)
-        box.pack_start(target_label, False, False, 8)
+        box.pack_start(target_label, False, False, 6)
 
         hint = Gtk.Label()
         hint.set_markup(
@@ -1620,7 +2254,6 @@ class DictionaryPanel(Gtk.Box):
         hint.set_line_wrap(True)
         box.pack_start(hint, False, False, 4)
 
-        # v3.8.59 — एक साथ जोड़ते समय भी श्रेणी चुनें
         cat_row = Gtk.Box(spacing=8)
         cat_label = Gtk.Label(label=self.t("श्रेणी (Category):"))
         cat_row.pack_start(cat_label, False, False, 0)
@@ -1631,7 +2264,7 @@ class DictionaryPanel(Gtk.Box):
         bulk_category.set_active(0)
         bulk_category.set_hexpand(True)
         cat_row.pack_start(bulk_category, True, True, 0)
-        box.pack_start(cat_row, False, False, 4)
+        box.pack_start(cat_row, False, False, 6)
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
@@ -1643,17 +2276,13 @@ class DictionaryPanel(Gtk.Box):
         dialog.show_all()
         response = dialog.run()
         chosen_category = bulk_category.get_active_text() or CATEGORIES[0]
-        text = view.get_buffer().get_text(
-            view.get_buffer().get_start_iter(),
-            view.get_buffer().get_end_iter(),
-            True,
-        )
+        buf = view.get_buffer()
+        text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True)
         dialog.destroy()
 
         if response != Gtk.ResponseType.OK:
             return
 
-        # v3.10.4 — पहले भाषा पहचानें (auto), फिर सही dictionary के साथ सारांश दिखाएँ
         detected = detect_bulk_direction(text)
         if detected and detected != self.current_mode:
             if detected == "H2E":
@@ -1662,10 +2291,9 @@ class DictionaryPanel(Gtk.Box):
                 self.rb_e2h.set_active(True)
             self.current_mode = detected
             self.load_dictionary()
-            self.status_label.set_markup(
-                "<span weight='bold' foreground='#27ae60'>✔ "
-                + ("हिन्दी → अंग्रेज़ी" if detected == "H2E" else "अंग्रेज़ी → हिन्दी")
-                + " (भाषा पहचानी गई)</span>"
+            self._set_status(
+                "✓ " + ("हिन्दी → अंग्रेज़ी" if detected == "H2E" else "अंग्रेज़ी → हिन्दी"),
+                "#86efac",
             )
 
         pairs, errors = parse_bulk_text(text, self.current_mode)
@@ -1679,7 +2307,6 @@ class DictionaryPanel(Gtk.Box):
         self.push_undo()
         self.backup_before_change()
 
-        # चुनी हुई श्रेणी याद रखें (नीचे जोड़े/बदले गए सभी शब्दों पर लगेगी)
         def apply_bulk_category(key):
             if not key:
                 return
@@ -1688,9 +2315,7 @@ class DictionaryPanel(Gtk.Box):
             else:
                 self.categories[(self.current_mode, key)] = chosen_category
 
-        # 1) जो शब्द dictionary में नहीं हैं — वे सीधे जुड़ जाते हैं।
-        added = 0
-        unchanged = 0
+        added = unchanged = 0
         duplicates = []
 
         for key, value in pairs:
@@ -1700,21 +2325,16 @@ class DictionaryPanel(Gtk.Box):
                 apply_bulk_category(key)
                 added += 1
             elif self.dictionary[existing] == value:
-                # v3.10.9 — पहले से वही अर्थ: चुपचाप छोड़ें, पूछें नहीं
                 unchanged += 1
                 continue
             else:
                 duplicates.append((existing, value, False))
 
-        # 2) मौजूदा शब्दों के लिए एक ही सूची (v3.11.0) — बार-बार popup नहीं
-        overwritten = 0
-        skipped = 0
-
+        overwritten = skipped = 0
         if duplicates:
             chosen = self.ask_duplicates_list(duplicates)
             if chosen is None:
-                return   # उपयोगकर्ता ने रद्द किया
-
+                return
             for item in duplicates:
                 key, value = item[0], item[1]
                 if key in chosen:
@@ -1741,50 +2361,36 @@ class DictionaryPanel(Gtk.Box):
             f"कुल valid पंक्तियाँ: {total_valid}"
         )
         if errors:
-            message += (
-                f"\n\n{len(errors)} पंक्तियाँ अमान्य थीं:\n"
-                + "\n".join(errors[:12])
-            )
+            message += f"\n\n{len(errors)} पंक्तियाँ अमान्य थीं:\n" + "\n".join(errors[:12])
         self.show_message(Gtk.MessageType.INFO, "Bulk Add", message)
         self.load_dictionary()
 
     def other_dictionary(self):
-        """दूसरी दिशा की dictionary (नाम पहचानने के लिए), cache के साथ।"""
-        path = (
-            self.h2e_dict_file if self.current_mode == "E2H" else self.e2h_dict_file
-        )
+        path = self.h2e_dict_file if self.current_mode == "E2H" else self.e2h_dict_file
         if (
             getattr(self, "_other_cache_path", None) == path
             and getattr(self, "_other_cache", None) is not None
         ):
             return self._other_cache
-
         try:
             data = load_pairs(path)
         except Exception:
             data = {}
-
         self._other_cache_path = path
         self._other_cache = data
         return data
 
     def is_abbreviation(self, key):
-        """A10, A.D.M., ए.डी.एम., SDM जैसे छोटे रूप।"""
-        import re as _re
-
         k = key.strip()
         if not k:
             return False
         if len(k) <= 12 and ("." in k or "/" in k):
             return True
-        if _re.fullmatch(r"[A-Z0-9]{2,8}", k):
+        if re.fullmatch(r"[A-Z0-9]{2,8}", k):
             return True
         return False
 
     def guess_category(self, key, value):
-        """v3.8.62 — शब्द देखकर श्रेणी का अनुमान (बेहतर नियम)।"""
-        import re as _re
-
         key_text = key.strip()
         value_text = (value or "").strip()
         blob = f"{key_text} {value_text}".lower()
@@ -1832,8 +2438,6 @@ class DictionaryPanel(Gtk.Box):
         if any(word in blob for word in institutions):
             return CATEGORIES[5]
 
-        # व्यक्तिगत नाम: एक ही शब्द, और दूसरी dictionary में उलटा रूप नहीं
-        # (यानी यह आम शब्द नहीं, नाम है) — जैसे Ramesh, जोहेल
         if " " not in key_text and len(key_text) >= 3:
             other = self.other_dictionary()
             if key_text.isalpha() and key_text[:1].isupper() and value_text not in other:
@@ -1842,12 +2446,10 @@ class DictionaryPanel(Gtk.Box):
         return CATEGORIES[0]
 
     def on_classify_all(self, _widget=None):
-        """पहले से मौजूद शब्दों को श्रेणी में बाँटें (जिनकी श्रेणी नहीं है)।"""
         pending = [
             key for key in self.dictionary
             if (self.current_mode, key) not in self.categories
         ]
-
         if not pending:
             self.show_message(
                 Gtk.MessageType.INFO, self.t("श्रेणी बाँटना"),
@@ -1885,10 +2487,6 @@ class DictionaryPanel(Gtk.Box):
         self.update_suggestions()
 
     def ask_duplicates_list(self, duplicates):
-        """v3.11.0 — सारे duplicate एक ही सूची में; जिन्हें बदलना है उन पर टिक।
-
-        लौटाता है: चुने गए शब्दों का set, या None (रद्द)।
-        """
         dialog = Gtk.Dialog(
             title="पहले से मौजूद शब्द",
             transient_for=self.dialog_parent(),
@@ -1938,7 +2536,9 @@ class DictionaryPanel(Gtk.Box):
             label.set_xalign(0)
             label.set_line_wrap(True)
             label.set_markup(
-                f"<b>{key}</b> — पुराना: {old_value or '—'}  →  नया: <b>{value or '—'}</b>"
+                f"<b>{GLib.markup_escape_text(key)}</b> — "
+                f"पुराना: {GLib.markup_escape_text(old_value or '—')}  →  "
+                f"नया: <b>{GLib.markup_escape_text(value or '—')}</b>"
             )
             row.pack_start(label, True, True, 0)
             inner.pack_start(row, False, False, 0)
@@ -1963,19 +2563,19 @@ class DictionaryPanel(Gtk.Box):
         return selected
 
     def ask_duplicate_action(self, key, old_value, new_value, same_value=False):
-        """मौजूदा शब्द के लिए विकल्प: स्किप / ओवरराइट / सभी स्किप / सभी ओवरराइट।"""
         dialog = Gtk.Dialog(
-            title=self.t("शब्द पहले से मौजूद है"), transient_for=self.dialog_parent(), modal=True
+            title=self.t("शब्द पहले से मौजूद है"),
+            transient_for=self.dialog_parent(),
+            modal=True,
         )
-        dialog.set_default_size(640, 300)   # v3.10.2 — बड़ा, ताकि पाठ न कटे
-
-        dialog.add_button(self.t("⏭ स्किप करें"), Gtk.ResponseType.NO)
-        dialog.add_button(self.t("🔁 ओवरराइट करें"), Gtk.ResponseType.YES)
+        dialog.set_default_size(640, 300)
+        dialog.add_button(self.t("स्किप करें"), Gtk.ResponseType.NO)
+        dialog.add_button(self.t("ओवरराइट करें"), Gtk.ResponseType.YES)
         dialog.add_button(self.t("सभी स्किप"), 100)
         dialog.add_button(self.t("सभी ओवरराइट"), 101)
 
         box = dialog.get_content_area()
-        box.set_border_width(16)            # v3.10.2 — किनारों से पाठ न चिपके
+        box.set_border_width(16)
 
         label = Gtk.Label()
         label.set_xalign(0)
@@ -1984,26 +2584,19 @@ class DictionaryPanel(Gtk.Box):
         label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         label.set_max_width_chars(64)
         label.set_width_chars(56)
-        if same_value:
-            extra = "यह शब्द पहले से इसी meaning के साथ मौजूद है।\n\n"
-        else:
-            extra = ""
-
-        direction_text = (
-            "हिन्दी → अंग्रेज़ी" if self.current_mode == "H2E" else "अंग्रेज़ी → हिन्दी"
-        )
+        extra = "यह शब्द पहले से इसी meaning के साथ मौजूद है।\n\n" if same_value else ""
+        direction_text = "हिन्दी → अंग्रेज़ी" if self.current_mode == "H2E" else "अंग्रेज़ी → हिन्दी"
         dict_name = os.path.basename(self.current_dict_file())
 
         label.set_markup(
-            f"<b>{key}</b> पहले से इस dictionary में मौजूद है:\n"
-            f"<span size='small' foreground='#5b6b7f'>{direction_text} — {dict_name}</span>\n\n"
+            f"<b>{GLib.markup_escape_text(key)}</b> पहले से इस dictionary में मौजूद है:\n"
+            f"<span size='small' foreground='#64748b'>{direction_text} — {dict_name}</span>\n\n"
             f"{extra}"
-            f"पुराना अर्थ:  <b>{old_value or '—'}</b>\n"
-            f"नया अर्थ:     <b>{new_value or '—'}</b>\n\n"
+            f"पुराना अर्थ:  <b>{GLib.markup_escape_text(old_value or '—')}</b>\n"
+            f"नया अर्थ:     <b>{GLib.markup_escape_text(new_value or '—')}</b>\n\n"
             "क्या करना है?\n"
             "• <b>स्किप</b> — पुराना अर्थ वैसा ही रहेगा\n"
-            "• <b>ओवरराइट</b> — नया अर्थ लिख दिया जाएगा\n"
-            "बहुत सारे शब्द हों तो ‘सभी स्किप’ चुनकर बाद में एक-एक करके सुधार सकते हैं।"
+            "• <b>ओवरराइट</b> — नया अर्थ लिख दिया जाएगा"
         )
         box.pack_start(label, False, False, 14)
 
@@ -2016,11 +2609,12 @@ class DictionaryPanel(Gtk.Box):
             Gtk.ResponseType.NO: "skip",
             100: "skip_all",
             101: "overwrite_all",
-        }.get(response, "skip")   # v3.10.3 — बिना चुनाव बंद हो तो सिर्फ़ यही शब्द छूटे
+        }.get(response, "skip")
 
     def on_import(self, _widget):
         chooser = Gtk.FileChooserDialog(
-            title=self.t("Dictionary Import करें"), transient_for=self.get_toplevel(),
+            title=self.t("Dictionary Import करें"),
+            transient_for=self.dialog_parent(),
             action=Gtk.FileChooserAction.OPEN,
         )
         chooser.add_buttons(
@@ -2041,9 +2635,7 @@ class DictionaryPanel(Gtk.Box):
             return
 
         try:
-            added, updated, skipped, errors = import_file(
-                path, self.dict_dir, self.current_mode
-            )
+            added, updated, skipped, errors = import_file(path, self.dict_dir, self.current_mode)
         except Exception as exc:
             self.show_message(
                 Gtk.MessageType.ERROR, "Import Error", f"Import नहीं हो सका:\n\n{exc}"
@@ -2051,17 +2643,15 @@ class DictionaryPanel(Gtk.Box):
             return
 
         self.load_dictionary()
-        message = (
-            f"जोड़े गए: {added}\nबदले गए: {updated}\n"
-            f"पहले से मौजूद: {skipped}"
-        )
+        message = f"जोड़े गए: {added}\nबदले गए: {updated}\nपहले से मौजूद: {skipped}"
         if errors:
             message += f"\n\nछोड़ी गई पंक्तियाँ: {len(errors)}"
         self.show_message(Gtk.MessageType.INFO, self.t("Import पूरा"), message)
 
     def on_export(self, _widget):
         chooser = Gtk.FileChooserDialog(
-            title=self.t("Dictionary Export करें"), transient_for=self.get_toplevel(),
+            title=self.t("Dictionary Export करें"),
+            transient_for=self.dialog_parent(),
             action=Gtk.FileChooserAction.SAVE,
         )
         chooser.add_buttons(
@@ -2077,7 +2667,6 @@ class DictionaryPanel(Gtk.Box):
 
         if response != Gtk.ResponseType.OK or not path:
             return
-
         if not path.endswith(".zip"):
             path += ".zip"
 
@@ -2093,7 +2682,9 @@ class DictionaryPanel(Gtk.Box):
 
     def on_backups(self, _widget):
         dialog = Gtk.Dialog(
-            title=self.t("Backups — देखें / Restore करें"), transient_for=self.get_toplevel(), modal=True
+            title=self.t("Backups — देखें / Restore करें"),
+            transient_for=self.dialog_parent(),
+            modal=True,
         )
         dialog.set_default_size(620, 420)
         dialog.add_button(self.t("बंद करें"), Gtk.ResponseType.CLOSE)
@@ -2129,8 +2720,7 @@ class DictionaryPanel(Gtk.Box):
                     create_backup(self.dict_dir, self.user_data_dir, tag="manual")
                 except Exception as exc:
                     self.show_message(
-                        Gtk.MessageType.ERROR, "Backup Error",
-                        f"Backup नहीं बन सका:\n\n{exc}",
+                        Gtk.MessageType.ERROR, "Backup Error", f"Backup नहीं बन सका:\n\n{exc}"
                     )
                 reload_backups()
                 continue
@@ -2162,8 +2752,7 @@ class DictionaryPanel(Gtk.Box):
                     restore_backup(backup["path"], self.dict_dir)
                 except Exception as exc:
                     self.show_message(
-                        Gtk.MessageType.ERROR, "Restore Error",
-                        f"Restore नहीं हो सका:\n\n{exc}",
+                        Gtk.MessageType.ERROR, "Restore Error", f"Restore नहीं हो सका:\n\n{exc}"
                     )
                     continue
 
@@ -2175,7 +2764,6 @@ class DictionaryPanel(Gtk.Box):
                     self.t("Dictionaries वापस लौटा दी गईं।"),
                 )
                 break
-
             break
 
         dialog.destroy()
@@ -2185,7 +2773,7 @@ class DictionaryPanel(Gtk.Box):
     # ------------------------------------------------------------
     def confirm(self, title, text):
         dialog = Gtk.MessageDialog(
-            transient_for=self.get_toplevel(), modal=True,
+            transient_for=self.dialog_parent(), modal=True,
             message_type=Gtk.MessageType.QUESTION,
             buttons=Gtk.ButtonsType.OK_CANCEL, text=title,
         )
@@ -2196,7 +2784,7 @@ class DictionaryPanel(Gtk.Box):
 
     def show_message(self, message_type, title, text):
         dialog = Gtk.MessageDialog(
-            transient_for=self.get_toplevel(), modal=True,
+            transient_for=self.dialog_parent(), modal=True,
             message_type=message_type,
             buttons=Gtk.ButtonsType.OK, text=title,
         )
@@ -2208,14 +2796,32 @@ class DictionaryPanel(Gtk.Box):
 class DictionaryApp(Gtk.Window):
     """स्वतंत्र Dictionary Manager window (dm-office-tools-dictionary)।"""
 
-    def __init__(self):
-        super().__init__(title="📖 DM Office Translator — Dictionary Manager")
-        self.set_default_size(620, 820)
+    def __init__(self, theme=None, lang=None):
+        super().__init__(title="DM Office Translator — Dictionary Manager")
+        self.set_default_size(640, 840)
         self.set_resizable(True)
         self.set_position(Gtk.WindowPosition.CENTER)
+        self.get_style_context().add_class("dm-dict-window")
 
-        self.panel = DictionaryPanel()
+        self.panel = DictionaryPanel(theme=theme, lang=lang)
         self.add(self.panel)
+
+        # Window icon from assets/logo
+        icon_pb = self.panel.load_logo_pixbuf(256)
+        if icon_pb is not None:
+            self.set_icon(icon_pb)
+
+        # Apply initial theme class to window too
+        self.panel.apply_theme(self.panel.theme)
+
+    def apply_theme(self, theme):
+        self.panel.apply_theme(theme)
+
+    def apply_language(self, lang):
+        self.panel.apply_language(lang)
+
+    def sync_from_app(self, theme=None, lang=None):
+        self.panel.sync_from_app(theme=theme, lang=lang)
 
 
 def main():

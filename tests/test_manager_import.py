@@ -92,3 +92,27 @@ def test_manager_uses_only_its_own_methods():
     forbidden = ("self.set_status(", "self.reload_dictionary(", "self.mode_summary(")
     for name in forbidden:
         assert name not in source, f"Manager में Dashboard का मेथड: {name}"
+
+
+def test_panel_api_used_by_app_exists():
+    """v3.14.2 — ऐप Manager खोलते समय इन्हीं नामों को छूता है।"""
+    import io
+    import os
+    import re
+
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    mgr = io.open(os.path.join(base, "stable", "smart_dictionary_manager.py"),
+                  encoding="utf-8").read()
+    app = io.open(os.path.join(base, "stable", "dm_office_app.py"),
+                  encoding="utf-8").read()
+
+    needed = sorted(set(re.findall(r"panel\.(\w+)", app)))
+    assert needed, "ऐप panel का कोई सदस्य नहीं छू रहा?"
+
+    missing = []
+    for name in needed:
+        has_method = re.search(r"^    def %s\(" % name, mgr, re.M)
+        has_attr = re.search(r"self\.%s\s*=" % name, mgr)
+        if not (has_method or has_attr):
+            missing.append(name)
+    assert not missing, "Manager में ये सदस्य नहीं हैं: " + ", ".join(missing)
