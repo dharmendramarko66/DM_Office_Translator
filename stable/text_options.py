@@ -91,14 +91,18 @@ def _lower_but_keep(text, keep_caps):
     if not keep_caps:
         return text.lower()
 
-    pieces = []
-    for token in text.split(" "):
-        core = token.strip(".,;:!?()[]\"'")
-        if core and core in keep_caps:
-            pieces.append(token)
-        else:
-            pieces.append(token.lower())
-    return " ".join(pieces)
+    # v3.14.15 — पंक्ति-दर-पंक्ति, ताकि मल्टी-लाइन में नई पंक्ति के नाम न बिगड़ें
+    out_lines = []
+    for line in text.splitlines():
+        pieces = []
+        for token in line.split(" "):
+            core = token.strip(".,;:!?()[]\"'")
+            if core and core in keep_caps:
+                pieces.append(token)
+            else:
+                pieces.append(token.lower())
+        out_lines.append(" ".join(pieces))
+    return "\n".join(out_lines)
 
 
 def apply_options(text, capitalise=None, spaces=None, lower_when_off=True, keep_caps=None):

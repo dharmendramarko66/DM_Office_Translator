@@ -1,3 +1,20 @@
+## [3.14.15] — 2026-12-15
+
+### Fixed
+- **H2E — "डिक्शनरी + ऑनलाइन" मोड:** Google की शर्त अब `(skip_dictionary or dict_online_mode())`,
+  इसलिए जो हिन्दी शब्द डिक्शनरी में न मिलें वे ऑनलाइन अनुवाद हों (सिर्फ़ लिप्यांतरण पर न अटकें)।
+- **धीमा कार्यालयी नेटवर्क:** `ONLINE_TIMEOUT` दोनों इंजनों में `(3.0, 6.0)` — बार-बार Cooldown नहीं।
+- **H2E — extra spaces:** `re.sub(r" +", " ")` अब सिर्फ़ तब, जब "Remove Extra Spaces" चालू हो।
+- **दोनों इंजनों में `sys.path`:** `dict_block` / `text_options` import से पहले अपना फ़ोल्डर जोड़ा।
+- **E2H — संक्षेप:** `apply_options(..., lower_when_off=False)` — FIR, IPC, BNS, A.D.M. बड़े अक्षरों में रहें।
+- **Dictionary Manager — ZIP import:** सिर्फ़ चुनी हुई दिशा की फ़ाइल पढ़ी जाती है; import किए शब्द
+  `dict_block.unblock()` से फिर चालू हो जाते हैं; `load_pairs()` में `#` कमेंट पंक्तियाँ छोड़ी जाती हैं।
+- **dictionary_mirror:** हटाए गए (blocked) शब्द mirror से दोबारा नहीं जुड़ते।
+- **text_options:** `_lower_but_keep()` अब पंक्ति-दर-पंक्ति — मल्टी-लाइन में नई पंक्ति के नाम सुरक्षित।
+- **`dm-office-tools-translit`:** Online चालू करते समय `offline_mode` व `dict_online_mode` मार्कर हटते हैं;
+  बंद करते समय सही मोड के अनुसार संदेश (गलत "default" संदेश हटाया)।
+- **`dm-office-tools-mode`:** "डिस्कनरी" → **डिक्शनरी** (सभी जगह)।
+
 ## [3.14.14] — 2026-12-15
 
 ### Fixed

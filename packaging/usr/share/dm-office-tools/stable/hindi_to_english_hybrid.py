@@ -17,7 +17,11 @@
 # =========================================================
 import os
 import re
+import sys
 import unicodedata
+
+# v3.14.15 — साथी मॉड्यूल (dict_block, text_options) हर हाल में मिलें
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
     import dict_block
@@ -95,7 +99,7 @@ google_temporarily_disabled = False
 GOOGLE_FAILURE_FILE = os.path.join(USER_DATA_DIR, "google_failure_until")
 GOOGLE_FAILURE_COOLDOWN = 10 * 60  # 10 minutes (v3.0.4)
 
-ONLINE_TIMEOUT = (0.5, 1.5)
+ONLINE_TIMEOUT = (3.0, 6.0)   # v3.14.15 — धीमे कार्यालयी नेटवर्क पर भी मौका
 
 # प्रति translation में अधिकतम Google requests (हर unresolved
 # Hindi segment के लिए एक — आमतौर पर 1-2 ही होते हैं)।
@@ -876,7 +880,8 @@ def translate_with_meta(text):
     online_results = {}
 
     if (
-        skip_dictionary          # v3.8.65 — Google सिर्फ़ Online mode में
+        # v3.14.15 — "डिक्शनरी + ऑनलाइन" में भी जो शब्द न मिलें वे Google से
+        (skip_dictionary or dict_online_mode())
         and has_unresolved_hindi
         and not offline
         and not google_temporarily_disabled
@@ -993,7 +998,9 @@ def translate_with_meta(text):
     result = "".join(final_parts)
 
     # 5. Clean-up (अतिरिक्त स्पेस और strip)
-    result = re.sub(r" +", " ", result)
+    # v3.14.15 — "Remove Extra Spaces" बंद हो तो स्पेस न छेड़ें
+    if text_options is None or text_options.spaces_enabled():
+        result = re.sub(r" +", " ", result)
     result = result.strip()
 
     # v3.9.6 — कैपिटलाइजेशन का फ़ैसला अब पूरी तरह विकल्प के हाथ में है;

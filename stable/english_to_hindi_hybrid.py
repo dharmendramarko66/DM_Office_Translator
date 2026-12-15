@@ -21,6 +21,10 @@
 # =========================================================
 import os
 import re
+import sys
+
+# v3.14.15 — साथी मॉड्यूल हर हाल में मिलें
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
     import dict_block
@@ -64,7 +68,7 @@ GOOGLE_INPUT_TOOLS_URL = "https://inputtools.google.com/request"
 
 # Online request limits — एक batch में कितने characters जाएँ
 ONLINE_BATCH_CHAR_LIMIT = 1200
-ONLINE_TIMEOUT = (0.8, 1.5)
+ONLINE_TIMEOUT = (3.0, 6.0)   # v3.14.15 — धीमे कार्यालयी नेटवर्क पर भी मौका
 
 # v3.0.0 — "Online mode" (Alt+T) में पूरा text Google Translate से
 # English → Hindi अनुवाद होता है (dictionary skip)।
@@ -1157,7 +1161,7 @@ def translate_with_meta(text):
     # v3.8.76 — अतिरिक्त विकल्प (कैपिटलाइजेशन / स्पेस) शॉर्टकट में भी लागू हों
     final = formal_register(result)
     if text_options is not None:
-        final = text_options.apply_options(final)
+        final = text_options.apply_options(final, lower_when_off=False)   # v3.14.15 — FIR/IPC/BNS बड़े अक्षरों में रहें
     return final, unknown_words
 
 

@@ -11,9 +11,12 @@
 #   dm-office-tools-translit off      # बंद
 #   dm-office-tools-translit status   # केवल स्थिति देखें
 
-MARKER="$HOME/.dm_office_tools/transliteration_mode"
+DATA_DIR="$HOME/.dm_office_tools"
+MARKER="$DATA_DIR/transliteration_mode"
+OFFLINE_MARKER="$DATA_DIR/offline_mode"
+DICT_ONLINE_MARKER="$DATA_DIR/dict_online_mode"
 
-mkdir -p "$(dirname "$MARKER")" 2>/dev/null || true
+mkdir -p "$DATA_DIR" 2>/dev/null || true
 
 case "${1:-toggle}" in
     on)
@@ -31,9 +34,18 @@ case "${1:-toggle}" in
 esac
 
 if [ -e "$MARKER" ]; then
-    MSG="Online mode: ON — dictionary skip (Google translation)"
+    # v3.14.15 — Online मोड चालू: offline / dict-online मार्कर हटाएँ
+    rm -f "$OFFLINE_MARKER" "$DICT_ONLINE_MARKER"
+    MSG="Online mode: ON — पूरा पाठ Google से (dictionary skip)"
 else
-    MSG="Online mode: OFF — dictionary + Google (default)"
+    # v3.14.15 — बंद करते समय जो मोड अभी चल रहा है, वही बताएँ
+    if [ -e "$OFFLINE_MARKER" ]; then
+        MSG="Online mode: OFF — dictionary + offline (कोई network नहीं)"
+    elif [ -e "$DICT_ONLINE_MARKER" ]; then
+        MSG="Online mode: OFF — dictionary + Google (बचे शब्द Google से)"
+    else
+        MSG="Online mode: OFF — dictionary + offline (कोई network नहीं)"
+    fi
 fi
 
 echo "$MSG"

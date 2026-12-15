@@ -4,8 +4,8 @@
 #
 #   dm-office-tools-mode                    → तीनों मोड में से कौन चालू है
 #   dm-office-tools-mode online             → ऑनलाइन मोड (dictionary skip)
-#   dm-office-tools-mode dict-online        → डिस्कनरी + ऑनलाइन
-#   dm-office-tools-mode dict-offline       → डिस्कनरी + ऑफलाइन (कोई network नहीं)
+#   dm-office-tools-mode dict-online        → डिक्शनरी + ऑनलाइन
+#   dm-office-tools-mode dict-offline       → डिक्शनरी + ऑफलाइन (कोई network नहीं)
 # ------------------------------------------------------------------
 
 DATA_DIR="$HOME/.dm_office_tools"
@@ -38,8 +38,8 @@ show_status() {
     echo "=========================================="
     case "$MODE" in
         online)       echo " चालू मोड : ऑनलाइन (Google) — dictionary skip" ;;
-        dict-online)  echo " चालू मोड : डिस्कनरी + ऑनलाइन (बचे शब्द Google से)" ;;
-        dict-offline) echo " चालू मोड : डिस्कनरी + ऑफलाइन (कोई network नहीं)" ;;
+        dict-online)  echo " चालू मोड : डिक्शनरी + ऑनलाइन (बचे शब्द Google से)" ;;
+        dict-offline) echo " चालू मोड : डिक्शनरी + ऑफलाइन (कोई network नहीं)" ;;
     esac
     echo
     echo " बदलने के लिए:"
@@ -56,8 +56,8 @@ case "${1:-status}" in
         echo "✔ मोड बदला गया:"
         show_status
         ;;
-    on)          set_mode dict-offline; echo "✔ डिस्कनरी + ऑफलाइन (पुराना 'on' रूप)" ;;
-    off)         set_mode dict-offline; echo "✔ डिस्कनरी + ऑफलाइन" ;;
+    on)          set_mode dict-offline; echo "✔ डिक्शनरी + ऑफलाइन (पुराना 'on' रूप)" ;;
+    off)         set_mode dict-offline; echo "✔ डिक्शनरी + ऑफलाइन" ;;
     google)
         echo "ℹ️  अलग Google Input Tools स्विच अब नहीं है —"
         echo "    इसके लिए मोड 2 चुनें: dm-office-tools-mode dict-online"

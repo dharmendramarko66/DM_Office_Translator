@@ -114,6 +114,29 @@ def backup_file(path):
         return None
 
 
+def _direction_from_path(path):
+    """v3.14.15 — फ़ाइल नाम से दिशा तय करें (E2H / H2E)।"""
+    name = os.path.basename(path).lower()
+    if "hindi_to_english" in name:
+        return "H2E"
+    if "english_to_hindi" in name:
+        return "E2H"
+    return None
+
+
+def _blocked_for(path):
+    """v3.14.15 — इस दिशा में हटाए गए (blocked) शब्द।"""
+    direction = _direction_from_path(path)
+    if not direction:
+        return set()
+    try:
+        import dict_block
+
+        return {key.strip().lower() for key in dict_block.blocked_keys(direction)}
+    except Exception:
+        return set()
+
+
 def mirror_file(source_path, target_path, quiet=False, overwrite=False):
     """एक फ़ाइल merge करें; बदली/जोड़ी गई entries की संख्या लौटाएँ।
 
@@ -123,6 +146,16 @@ def mirror_file(source_path, target_path, quiet=False, overwrite=False):
     source = load_pairs(source_path)
     if not source:
         return 0
+
+    # v3.14.15 — जो शब्द उपयोगकर्ता ने हटा दिए, वे दोबारा न आएँ
+    blocked = _blocked_for(target_path) | _blocked_for(source_path)
+    if blocked:
+        source = {
+            key: value for key, value in source.items()
+            if key.strip().lower() not in blocked
+        }
+        if not source:
+            return 0
 
     target = load_pairs(target_path)
 

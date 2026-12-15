@@ -128,6 +128,9 @@ def load_pairs(path):
 
     data = {}
     for line in lines:
+        # v3.14.15 — '#' से शुरू होने वाली टिप्पणी पंक्तियाँ छोड़ें (दोनों इंजन जैसा व्यवहार)
+        if line.lstrip().startswith("#"):
+            continue
         line = line.rstrip("\n")
         if not line.strip() or "=" not in line:
             continue
@@ -478,12 +481,15 @@ def import_file(path, dict_dir, direction):
     texts = []
 
     if zipfile.is_zipfile(path):
+        # v3.14.15 — सिर्फ़ चुनी हुई दिशा की फ़ाइल पढ़ें
+        # (विपरीत दिशा और categories.txt कभी parse_bulk_text में न जाएँ)
+        wanted = H2E_FILENAME if direction == "H2E" else E2H_FILENAME
         with zipfile.ZipFile(path) as archive:
             for member in archive.namelist():
-                base = os.path.basename(member)
-                if base in (E2H_FILENAME, H2E_FILENAME, CATEGORY_FILENAME):
-                    with archive.open(member) as fh:
-                        texts.append(fh.read().decode("utf-8", errors="replace"))
+                if os.path.basename(member) != wanted:
+                    continue
+                with archive.open(member) as fh:
+                    texts.append(fh.read().decode("utf-8", errors="replace"))
     else:
         with io.open(path, "r", encoding="utf-8", errors="replace") as fh:
             texts.append(fh.read())
@@ -510,6 +516,13 @@ def import_file(path, dict_dir, direction):
             else:
                 dictionary[existing] = value
                 updated += 1
+
+            # v3.14.15 — import किया शब्द फिर से चालू हो (blocked list से हटे)
+            if dict_block is not None:
+                try:
+                    dict_block.unblock(direction, existing or key)
+                except Exception:
+                    pass
 
     write_pairs(target_file, dictionary)
     return added, updated, skipped, errors
