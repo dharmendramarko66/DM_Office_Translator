@@ -47,15 +47,11 @@ ONLINE_MARKER = os.path.join(USER_DATA_DIR, "transliteration_mode")
 OFFLINE_ONLY_MARKER = os.path.join(USER_DATA_DIR, "offline_mode")
 DICT_ONLINE_MARKER = os.path.join(USER_DATA_DIR, "dict_online_mode")
 AUTO_DETECT_OFF_MARKER = os.path.join(USER_DATA_DIR, "auto_detect_off")
-LANG_FILE = os.path.join(USER_DATA_DIR, "ui_language")
-THEME_FILE = os.path.join(USER_DATA_DIR, "ui_theme")
-FONT_SIZE_FILE = os.path.join(USER_DATA_DIR, "ui_font_size")
-
 ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
 GITHUB_ISSUES_URL = GITHUB_URL + "/issues"
 
-PANEL_MIN_WIDTH = 520   # v3.14.4 — इनपुट/रिज़ल्ट चौड़े, गैप यहीं भरे
+PANEL_MIN_WIDTH = 300   # v3.14.14 — छोटी स्क्रीन (1366×768) पर भी सब फ़िट रहे
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # आइकन खोजने के संभावित फोल्डर (ZIP पैक और सिस्टम पैकेज दोनों का समर्थन)
@@ -151,8 +147,8 @@ STRINGS = {
         "hi": "इनपुट की भाषा अपने आप पहचानें",
         "en": "Automatically detect input language",
     },
-    "mode_dict_online": {"hi": "डिस्कनरी + ऑनलाइन", "en": "Dictionary + Online"},
-    "mode_dict_offline": {"hi": "डिस्कनरी + ऑफलाइन", "en": "Dictionary + Offline"},
+    "mode_dict_online": {"hi": "डिक्शनरी + ऑनलाइन", "en": "Dictionary + Online"},
+    "mode_dict_offline": {"hi": "डिक्शनरी + ऑफलाइन", "en": "Dictionary + Offline"},
     "chip_ready": {"hi": "✓ Offline Dictionary Ready", "en": "✓ Offline Dictionary Ready"},
     "chip_online": {"hi": "● Online Mode Active", "en": "● Online Mode Active"},
     "input_title": {"hi": "इनपुट पाठ (Input Text)", "en": "Input Text"},
@@ -265,6 +261,24 @@ def save_language(lang):
     return _write_setting("ui_language", lang)
 
 
+# v3.14.14 — ऐप के "Adwaita" सेट करने से पहले का असली थीम नाम
+SAVED_SYSTEM_THEME = ""
+
+
+def remember_system_theme():
+    """सिस्टम की मूल GTK थीम का नाम याद रखें (एक ही बार)।"""
+    global SAVED_SYSTEM_THEME
+    if SAVED_SYSTEM_THEME:
+        return SAVED_SYSTEM_THEME
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            SAVED_SYSTEM_THEME = settings.get_property("gtk-theme-name") or ""
+    except Exception:
+        SAVED_SYSTEM_THEME = ""
+    return SAVED_SYSTEM_THEME
+
+
 def gnome_interface_settings():
     """v3.14.12 — Gio की सेटिंग्स सिर्फ़ तब लौटाएँ जब ज़रूरी key मौजूद हो।
 
@@ -302,7 +316,11 @@ def detect_system_dark():
     try:
         settings = Gtk.Settings.get_default()
         if settings is not None:
-            return "dark" in (settings.get_property("gtk-theme-name") or "").lower()
+            name = settings.get_property("gtk-theme-name") or ""
+            # v3.14.14 — अगर हमने खुद "Adwaita" सेट किया है तो वह भरोसेमंद नहीं
+            if name.strip().lower() in ("", "adwaita"):
+                name = SAVED_SYSTEM_THEME or name
+            return "dark" in name.lower()
     except Exception:
         pass
     return False
@@ -817,6 +835,15 @@ class Dashboard(Gtk.Window):
             self._system_dark if self.theme_mode == "system" else self.theme_mode == "dark"
         )
         self.font_size_key = current_font_size()
+        # v3.14.14 — एक समय में एक ही अनुवाद (इंजन thread-safe नहीं है)
+        self._translate_lock = threading.Lock()
+        self._suppress_auto_detect = False
+        self._applied_mode = self.theme_mode
+        self._system_theme_name = remember_system_theme()
+        self._clock_source = None
+        self._dict_watch_source = None
+        self._auto_source = None
+        self._on_input_changed_id = None
         self.dict_entries = {}
         self.managers = []
         self._css_provider = None
@@ -835,11 +862,17 @@ class Dashboard(Gtk.Window):
         self.tick_clock()
 
         GLib.idle_add(self._deferred_startup)
-        GLib.timeout_add_seconds(30, self.tick_clock)
+        # v3.14.14 — टाइमर IDs सहेजें, ताकि बंद होते समय साफ़ किए जा सकें
+        self._clock_source = GLib.timeout_add_seconds(30, self.tick_clock)
+        self.connect("destroy", self.on_dashboard_destroy)
 
     # ------------------------------------------------------------
     # Theme & helpers
     # ------------------------------------------------------------
+    def _t(self, hindi, english):
+        """v3.14.14 — स्टेटस/टूलटिप के लिए द्विभाषी पाठ।"""
+        return english if getattr(self, "lang", "hi") == "en" else hindi
+
     def t(self, key):
         entry = STRINGS.get(key, {})
         return entry.get(self.lang, entry.get("hi", key))
@@ -856,6 +889,14 @@ class Dashboard(Gtk.Window):
             # v3.14.10 — System मोड में भी GTK वही रंग ले, जो हमारी CSS ने चुना है,
             # वरना कुछ हिस्से डार्क और कुछ लाइट रह जाते हैं।
             if gtk_settings is not None:
+                # v3.14.14 — "Adwaita" लिखने से पहले सिस्टम की असली थीम याद रखें
+                if not getattr(self, "_system_theme_name", ""):
+                    try:
+                        self._system_theme_name = (
+                            gtk_settings.get_property("gtk-theme-name") or ""
+                        )
+                    except Exception:
+                        self._system_theme_name = ""
                 gtk_settings.set_property("gtk-application-prefer-dark-theme", self.dark_mode)
                 gtk_settings.set_property("gtk-theme-name", "Adwaita")
         except Exception:
@@ -1082,6 +1123,12 @@ class Dashboard(Gtk.Window):
     # ---------------- Settings Popover (Auto-Detect, Auto-Cap, Spaces, Theme, Font) ----------------
     def on_settings_popover(self, widget):
         popover = Gtk.Popover.new(widget)
+        old_popover = getattr(self, "_settings_main_popover", None)
+        if old_popover is not None:
+            try:
+                old_popover.destroy()      # v3.14.14 — पुराना popover लीक न हो
+            except Exception:
+                pass
         self._settings_main_popover = popover
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -1282,13 +1329,6 @@ class Dashboard(Gtk.Window):
             pass
         return False
 
-    def _detect_system_dark(self):
-        """v3.14.9 — पहले याद रखा सिस्टम मान, वरना अभी पढ़ें।"""
-        value = getattr(self, "_system_dark", None)
-        if value is not None:
-            return bool(value)
-        return detect_system_dark()
-
     def _set_theme_from_popover(self, mode):
         """mode = "light" / "dark" / "system" (v3.14.8)।"""
         if isinstance(mode, bool):
@@ -1318,11 +1358,6 @@ class Dashboard(Gtk.Window):
         save_font_size(new_key)
         self.apply_theme_css()
 
-    def on_dark_switch_toggled(self, switch, _pspec):
-        is_dark = switch.get_active()
-        if is_dark != self.dark_mode:
-            self.set_dark_mode(is_dark)
-
     def set_dark_mode(self, is_dark, mode=None):
         self.dark_mode = bool(is_dark)
         if mode is not None:
@@ -1350,6 +1385,12 @@ class Dashboard(Gtk.Window):
     # ---------------- Language Popover ----------------
     def on_language_popover(self, widget):
         popover = Gtk.Popover.new(widget)
+        old_lang = getattr(self, "_lang_popover", None)
+        if old_lang is not None:
+            try:
+                old_lang.destroy()
+            except Exception:
+                pass
         self._lang_popover = popover
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1492,10 +1533,8 @@ class Dashboard(Gtk.Window):
         self.input_view.connect("key-press-event", self.on_input_tab)
 
         input_buffer = self.input_view.get_buffer()
-        self.input_base_tag = input_buffer.create_tag("base", foreground=self.text_foreground_hex())
-        self.apply_input_base_tag()
-        input_buffer.connect("changed", self.on_input_changed)
-        input_buffer.connect("insert-text", self.on_input_inserted)
+        # v3.14.14 — रंग CSS से आता है (textview text), हर कीस्ट्रोक पर टैग लगाना बंद
+        self._on_input_changed_id = input_buffer.connect("changed", self.on_input_changed)
         self.input_view.connect("focus-in-event", self.refresh_placeholder)
         self.input_view.connect("focus-out-event", self.refresh_placeholder)
         scroller.add(self.input_view)
@@ -1519,7 +1558,7 @@ class Dashboard(Gtk.Window):
         except Exception:
             pass
         overlay.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-        overlay.connect("button-press-event", self.on_input_area_press)
+        # v3.14.14 — दूसरा handler हटाया; scroller वाला ही काफ़ी है
         body.pack_start(overlay, True, True, 0)
 
         self.input_counter = Gtk.Label()
@@ -1918,11 +1957,19 @@ class Dashboard(Gtk.Window):
         def show_bulk_dialog():
             try:
                 manager.panel.on_bulk_add(None)
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                # v3.14.14 — चुपचाप निगलने के बजाय दिखाएँ
+                self.set_status(
+                    self._t(f"Bulk Add में समस्या: {exc}", f"Bulk Add failed: {exc}")
+                )
             finally:
                 try:
                     manager.destroy()
+                except Exception:
+                    pass
+                # v3.14.14 — नए शब्द तुरंत लागू हों
+                try:
+                    self.reload_dictionary()
                 except Exception:
                     pass
             return False
@@ -1958,8 +2005,8 @@ class Dashboard(Gtk.Window):
         if mode == "online":
             return "मोड: ऑनलाइन (Google)"
         if mode == "dict_online":
-            return "मोड: डिस्कनरी + ऑनलाइन"
-        return "मोड: डिस्कनरी + ऑफलाइन"
+            return "मोड: डिक्शनरी + ऑनलाइन"
+        return "मोड: डिक्शनरी + ऑफलाइन"
 
     def write_mode(self, mode):
         os.makedirs(USER_DATA_DIR, exist_ok=True)
@@ -2030,6 +2077,33 @@ class Dashboard(Gtk.Window):
                 self.dict_status.set_markup(self.t("chip_online"))
                 self.dict_status.get_style_context().remove_class("chip-ok")
                 self.dict_status.get_style_context().add_class("chip-warn")
+
+    def on_dashboard_destroy(self, *_args):
+        """v3.14.14 — बंद होते समय टाइमर और खुली विंडो साफ़ करें।"""
+        for attr in ("_clock_source", "_dict_watch_source", "_auto_source"):
+            source = getattr(self, attr, None)
+            if source:
+                try:
+                    GLib.source_remove(source)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
+
+        for manager in list(getattr(self, "managers", [])):
+            try:
+                manager.destroy()
+            except Exception:
+                pass
+        self.managers = []
+
+        for attr in ("_settings_main_popover", "_lang_popover"):
+            popover = getattr(self, attr, None)
+            if popover is not None:
+                try:
+                    popover.destroy()
+                except Exception:
+                    pass
+                setattr(self, attr, None)
 
     def _deferred_startup(self):
         try:
@@ -2103,6 +2177,9 @@ class Dashboard(Gtk.Window):
         return None
 
     def apply_detected_direction(self, text):
+        # v3.14.14 — swap/rebuild के दौरान दिशा न बदले
+        if getattr(self, "_suppress_auto_detect", False):
+            return
         if not self.auto_detect_enabled():
             return
         detected = self.detect_input_language(text)
@@ -2133,32 +2210,28 @@ class Dashboard(Gtk.Window):
             return
         self.direction = "H2E" if self.rb_h2e.get_active() else "E2H"
         self.set_status(
-            "दिशा: " + ("Hindi → English" if self.direction == "H2E" else "English → Hindi")
+            self._t("दिशा: ", "Direction: ")
+            + ("Hindi → English" if self.direction == "H2E" else "English → Hindi")
         )
+        self.refresh_placeholder()
+        # v3.14.14 — दिशा बदलते ही मौजूदा पाठ का अनुवाद भी बदले
+        self.retranslate_now()
 
     # ------------------------------------------------------------
     # Input / Output Text Handling
     # ------------------------------------------------------------
-    def on_input_inserted(self, *_args):
-        GLib.idle_add(self.apply_input_base_tag)
-        return False
-
-    def apply_input_base_tag(self):
-        try:
-            buffer = self.input_view.get_buffer()
-            tag = buffer.get_tag_table().lookup("base")
-            if tag is None:
-                tag = buffer.create_tag("base", foreground=self.text_foreground_hex())
-            else:
-                tag.set_property("foreground", self.text_foreground_hex())
-            self.input_base_tag = tag
-            buffer.apply_tag(tag, buffer.get_start_iter(), buffer.get_end_iter())
-        except Exception:
-            pass
+    def _cancel_pending_translation(self):
+        """v3.14.14 — लंबित ऑटो-अनुवाद रद्द करें और पुराने परिणाम को अमान्य करें।"""
+        if getattr(self, "_auto_source", None):
+            try:
+                GLib.source_remove(self._auto_source)
+            except Exception:
+                pass
+            self._auto_source = None
+        self._translate_token = getattr(self, "_translate_token", 0) + 1
 
     def on_input_changed(self, _buffer):
         self.update_input_counter()
-        self.apply_input_base_tag()
         self.apply_detected_direction(self.get_input_text())
 
         if getattr(self, "_auto_source", None):
@@ -2166,12 +2239,23 @@ class Dashboard(Gtk.Window):
                 GLib.source_remove(self._auto_source)
             except Exception:
                 pass
+            self._auto_source = None
+
+        # v3.14.14 — इनपुट खाली हो तो पुराना अनुवाद न बचे
+        if not self.get_input_text().strip():
+            self._cancel_pending_translation()
+            self.set_output_text("")
+            return
+
         self._auto_source = GLib.timeout_add(400, self.auto_translate)
 
     def auto_translate(self):
         self._auto_source = None
         if self.get_input_text().strip():
             self.on_translate()
+        else:
+            self._cancel_pending_translation()
+            self.set_output_text("")
         return False
 
     def on_input_tab(self, _widget, event):
@@ -2196,28 +2280,17 @@ class Dashboard(Gtk.Window):
             return True
         return False
 
-    def on_input_area_press(self, _widget, event):
-        self.input_view.grab_focus()
-        buffer = self.input_view.get_buffer()
+    def on_input_area_press(self, widget, event):
+        # v3.14.14 — सिर्फ़ तब focus दें जब क्लिक input_view के बाहर हुआ हो
         try:
-            x, y = self.input_view.window_to_buffer_coords(
-                Gtk.TextWindowType.WIDGET, int(event.x), int(event.y)
-            )
-            location = self.input_view.get_iter_at_location(x, y)
-            if isinstance(location, tuple):
-                found, text_iter = location
-            else:
-                found, text_iter = False, None
-            if found and text_iter is not None:
-                buffer.place_cursor(text_iter)
+            if widget is getattr(self, "input_view", None):
                 return False
+            self.input_view.grab_focus()
         except Exception:
             pass
-        buffer.place_cursor(buffer.get_end_iter())
         return False
 
     def refresh_placeholder(self, *_args):
-        self.apply_input_base_tag()
         if not hasattr(self, "input_placeholder"):
             return False
         try:
@@ -2316,28 +2389,46 @@ class Dashboard(Gtk.Window):
         engine = h2e_engine if self.direction == "H2E" else e2h_engine
         self._translate_token = getattr(self, "_translate_token", 0) + 1
         token = self._translate_token
+        # v3.14.14 — मोड यहीं कैप्चर करें, वरना बाद में बदल जाने पर गलत रंग/लाल शब्द आते हैं
+        is_online = os.path.exists(ONLINE_MARKER)
 
-        self.set_status("… अनुवाद हो रहा है")
+        self.set_status(self._t("… अनुवाद हो रहा है", "… translating"))
         threading.Thread(
             target=self._translate_worker,
-            args=(text, engine, token),
+            args=(text, engine, token, is_online),
             daemon=True,
         ).start()
 
-    def _translate_worker(self, text, engine, token):
-        try:
-            if hasattr(engine, "translate_with_meta"):
-                result, unknown = engine.translate_with_meta(text)
-            else:
-                result = engine.translate(text)
-                unknown = list(getattr(engine, "LAST_UNKNOWN_WORDS", []))
-            error = None
-        except Exception as exc:  # noqa: BLE001
-            result, unknown, error = None, [], str(exc)
+    def _translate_worker(self, text, engine, token, is_online=False):
+        lock = getattr(self, "_translate_lock", None)
+        if lock is not None:
+            with lock:
+                # lock मिलने के बाद देखें कि अनुरोध पुराना तो नहीं पड़ गया
+                if token != getattr(self, "_translate_token", 0):
+                    return
+                try:
+                    if hasattr(engine, "translate_with_meta"):
+                        result, unknown = engine.translate_with_meta(text)
+                    else:
+                        result = engine.translate(text)
+                        unknown = list(getattr(engine, "LAST_UNKNOWN_WORDS", []))
+                    error = None
+                except Exception as exc:  # noqa: BLE001
+                    result, unknown, error = None, [], str(exc)
+        else:
+            try:
+                if hasattr(engine, "translate_with_meta"):
+                    result, unknown = engine.translate_with_meta(text)
+                else:
+                    result = engine.translate(text)
+                    unknown = list(getattr(engine, "LAST_UNKNOWN_WORDS", []))
+                error = None
+            except Exception as exc:  # noqa: BLE001
+                result, unknown, error = None, [], str(exc)
 
-        GLib.idle_add(self._apply_translation, result, unknown, error, token)
+        GLib.idle_add(self._apply_translation, result, unknown, error, token, is_online)
 
-    def _apply_translation(self, result, unknown_words, error, token):
+    def _apply_translation(self, result, unknown_words, error, token, is_online=None):
         if token != getattr(self, "_translate_token", 0):
             return False
         if error:
@@ -2349,7 +2440,10 @@ class Dashboard(Gtk.Window):
             return False
 
         result = self.apply_output_options(result)
-        if os.path.exists(ONLINE_MARKER):
+        # v3.14.14 — जिस मोड में अनुवाद शुरू हुआ था, उसी के हिसाब से लाल शब्द तय करें
+        if is_online is None:
+            is_online = os.path.exists(ONLINE_MARKER)
+        if is_online:
             unknown_words = []
 
         self.set_output_text(result, unknown_words)
@@ -2440,6 +2534,8 @@ class Dashboard(Gtk.Window):
         self.set_status("✓ clipboard से आ गया")
 
     def on_clear(self, *_args):
+        # v3.14.15 — साफ़ करते ही लंबित अनुवाद रद्द
+        self._cancel_pending_translation()
         self.input_view.get_buffer().set_text("")
         self.set_output_text("")
         self.set_status("साफ़ कर दिया")
@@ -2449,18 +2545,39 @@ class Dashboard(Gtk.Window):
         buffer = self.output_view.get_buffer()
         output_text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
 
-        if self.direction == "H2E":
-            self.rb_e2h.set_active(True)
-        else:
-            self.rb_h2e.set_active(True)
+        self._cancel_pending_translation()
 
-        if output_text.strip():
-            self.input_view.get_buffer().set_text(output_text)
-        else:
-            self.input_view.get_buffer().set_text(input_text)
+        # v3.14.15 — रेडियो बदलते समय on_direction_changed न चले,
+        # वरना पुराने टेक्स्ट पर retranslate_now() भड़क जाता है
+        new_direction = "E2H" if self.direction == "H2E" else "H2E"
+        target = self.rb_e2h if new_direction == "E2H" else self.rb_h2e
+        for radio in (self.rb_e2h, self.rb_h2e):
+            try:
+                radio.handler_block_by_func(self.on_direction_changed)
+            except Exception:
+                pass
+        try:
+            target.set_active(True)
+            self.direction = new_direction
+        finally:
+            for radio in (self.rb_e2h, self.rb_h2e):
+                try:
+                    radio.handler_unblock_by_func(self.on_direction_changed)
+                except Exception:
+                    pass
+
+        # v3.14.14 — टेक्स्ट डालते समय Auto-Detect दिशा वापस न पलट दे
+        self._suppress_auto_detect = True
+        try:
+            if output_text.strip():
+                self.input_view.get_buffer().set_text(output_text)
+            else:
+                self.input_view.get_buffer().set_text(input_text)
+        finally:
+            self._suppress_auto_detect = False
 
         self.set_output_text("")
-        self.set_status("दिशा बदल दी गई")
+        self.set_status(self._t("दिशा बदल दी गई", "Direction swapped"))
 
     def on_print(self, *_args):
         text = self.output_view.get_buffer().get_text(
@@ -2475,15 +2592,17 @@ class Dashboard(Gtk.Window):
         operation = Gtk.PrintOperation()
         operation.set_job_name("DM Office Translator")
         state = {"layout": None, "pages": []}
+        margin = 36.0            # v3.14.15 — एक ही जगह परिभाषित (begin_print + draw दोनों में)
 
         def begin_print(operation_, context):
+            usable_width = max(100.0, context.get_width() - 2 * margin)
+            page_height = max(100.0, context.get_height() - 2 * margin)
+
             layout = context.create_pango_layout()
             layout.set_font_description(Pango.FontDescription("Sans 11"))
-            layout.set_width(int(context.get_width() * Pango.SCALE))
+            layout.set_width(int(usable_width * Pango.SCALE))
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
             layout.set_text(text, -1)
-
-            page_height = context.get_height()
             pages = []
             current_start = 0
             current_height = 0.0
@@ -2512,12 +2631,13 @@ class Dashboard(Gtk.Window):
             start_line, end_line = state["pages"][page_nr]
             cr = context.get_cairo_context()
             cr.set_source_rgb(0, 0, 0)
-            y = 0.0
+            y = margin
             for idx in range(start_line, end_line):
                 line = layout.get_line_readonly(idx)
                 _, logical = line.get_extents()
-                baseline = (logical.height / Pango.SCALE) * 0.8
-                cr.move_to(0, y + baseline)
+                # v3.14.14 — Pango का सही baseline, वरना देवनागरी मात्राएँ कटती हैं
+                baseline = -logical.y / Pango.SCALE
+                cr.move_to(margin, y + baseline)
                 PangoCairo.show_layout_line(cr, line)
                 y += logical.height / Pango.SCALE
 
@@ -2570,12 +2690,38 @@ class Dashboard(Gtk.Window):
         )
         unknown_words = list(self._last_unknown_words)
 
-        self.remove(self.outer)
+        self._cancel_pending_translation()
+
+        # v3.14.14 — पुराना कंटेनर ठीक से हटाएँ, वरना विजेट लीक होते हैं
+        old_outer = getattr(self, "outer", None)
+        if old_outer is not None:
+            self.remove(old_outer)
+            old_outer.destroy()
+
         self.build_ui()
         self.show_all()
 
-        self.input_view.get_buffer().set_text(input_text)
+        # v3.14.14 — पाठ वापस डालते समय अनुवाद/दिशा-पहचान न चले
+        self._suppress_auto_detect = True
+        try:
+            input_buffer = self.input_view.get_buffer()
+            if hasattr(self, "_on_input_changed_id") and self._on_input_changed_id:
+                try:
+                    input_buffer.handler_block(self._on_input_changed_id)
+                except Exception:
+                    pass
+            input_buffer.set_text(input_text)
+            if hasattr(self, "_on_input_changed_id") and self._on_input_changed_id:
+                try:
+                    input_buffer.handler_unblock(self._on_input_changed_id)
+                except Exception:
+                    pass
+        finally:
+            self._suppress_auto_detect = False
+
         self.set_output_text(output_text, unknown_words)
+        self.update_input_counter()
+        self.refresh_placeholder()
         self.refresh_online_state()
         self.reload_dictionary()
         self.tick_clock()
@@ -2762,10 +2908,13 @@ def acquire_single_instance():
     handle = None
     try:
         os.makedirs(USER_DATA_DIR, exist_ok=True)
-        handle = io.open(APP_LOCK_FILE, "w")
+        # v3.14.14 — "a+" से खोलें, वरना दो प्रक्रियाएँ एक-दूसरे का lock मिटा सकती हैं
+        handle = io.open(APP_LOCK_FILE, "a+")
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        # v3.14.11 — PID लिखें, ताकि अटका हुआ lock पहचाना जा सके
+        # lock मिलने के बाद ही PID लिखें (race condition बंद)
         try:
+            handle.seek(0)
+            handle.truncate()
             handle.write(str(os.getpid()))
             handle.flush()
         except OSError:

@@ -1,3 +1,21 @@
+## [3.14.14] — 2026-12-15
+
+### Fixed
+- **छोटी स्क्रीन (1366×768):** `PANEL_MIN_WIDTH` 520 → **300**, `hexpand` बना रहा — Manager या विंडो बटन नहीं कटते।
+- **Single-instance lock का race:** फ़ाइल `"a+"` में खुलती है, पहले `flock`, फिर PID लिखा/truncate होता है।
+- **इनपुट साफ़ करने पर पुराना अनुवाद:** नया `_cancel_pending_translation()`; `on_clear`, खाली इनपुट, `on_swap`
+  और `rebuild_ui` में लंबित अनुवाद रद्द; `on_translate` मोड (`is_online`) कैप्चर करके worker तक भेजता है।
+- **थ्रेड-सेफ़ अनुवाद:** `self._translate_lock` के अंदर इंजन कॉल; लॉक मिलने पर token पुराना हो तो स्किप।
+- **Swap और Auto-Detect का टकराव:** `_suppress_auto_detect`; दिशा बदलने पर `retranslate_now()`।
+- **`rebuild_ui()` में अनावश्यक अनुवाद/विजेट लीक:** input handler block, पुराना कंटेनर `destroy`।
+- **Bulk Add:** काम के बाद `reload_dictionary()`, त्रुटि स्टेटस में दिखती है।
+- **System थीम:** GTK थीम का असली नाम "Adwaita" सेट करने से पहले सहेजा जाता है; पुराने popover `destroy`।
+- **टाइपिंग परफ़ॉर्मेंस:** हर कीस्ट्रोक पर base-tag बंद (रंग CSS से), डुप्लीकेट क्लिक हैंडलर हटाया।
+- **प्रिंट:** `baseline = -logical.y / Pango.SCALE`, मार्जिन एक ही जगह, उपयोगी चौड़ाई/ऊँचाई — देवनागरी मात्राएँ नहीं कटतीं।
+- **बंद होते समय:** टाइमर `source_remove`, खुली Manager विंडो बंद; "डिस्कनरी" → **डिक्शनरी**; मृत कोड हटाया;
+  स्टेटस/टूलटिप `self.lang` के अनुसार।
+- **`on_swap()`:** दिशा बदलते समय `on_direction_changed` ब्लॉक — पुराने टेक्स्ट पर अनुवाद नहीं भड़कता।
+
 ## [3.14.13] — 2026-12-14
 
 ### Fixed
