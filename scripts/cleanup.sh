@@ -86,13 +86,13 @@ echo "[1/4] apt pool की पुरानी .deb फ़ाइलें (न�
 POOL="apt-repo/pool/main/d/dm-office-tools"
 
 if [ -d "$POOL" ]; then
-    TOTAL=$(ls -1 "$POOL"/*.deb 2>/dev/null | wc -l)
+    TOTAL=$(find "$POOL" -maxdepth 1 -name '*.deb' 2>/dev/null | wc -l)
     echo "   कुल .deb: $TOTAL"
 
     # संस्करण के अनुसार क्रम (पुराने पहले), नवीनतम KEEP छोड़ दें
     # v3.15.0 — _amd64 और _all दोनों संभालें
-    OLD_VERSIONS="$(ls -1 "$POOL"/*.deb 2>/dev/null \
-        | sed -E 's#.*/dm-office-tools_##; s#_(amd64|all)\.deb##' \
+    OLD_VERSIONS="$(find "$POOL" -maxdepth 1 -name '*.deb' -printf '%f\n' 2>/dev/null \
+        | sed -E 's#^dm-office-tools_##; s#_(amd64|all)\.deb##' \
         | sort -Vu \
         | head -n -"$KEEP")"
 
@@ -133,7 +133,8 @@ done
 echo
 echo "[4/4] dictionary के पुराने .bak (आख़िरी 3 रखेंगे)"
 if [ -d dictionary ]; then
-    OLD_BAKS="$(ls -1t dictionary/*.bak-* 2>/dev/null | tail -n +4)"
+    OLD_BAKS="$(find dictionary -maxdepth 1 -name '*.bak-*' -printf '%T@ %p\n' 2>/dev/null \
+        | sort -rn | tail -n +4 | cut -d' ' -f2-)"
     for path in $OLD_BAKS; do
         remove_path "$path"
     done

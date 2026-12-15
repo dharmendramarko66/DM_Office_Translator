@@ -7,6 +7,57 @@ from pathlib import Path
 
 import pytest
 
+# v3.15.1 — CI पर PyGObject नहीं होता; तब हल्का `gi` स्टब लगाएँ,
+# वरना GTK-आधारित मॉड्यूल import करने वाले टेस्ट collection में ही रुक जाते हैं।
+def _install_gi_stub_if_missing():
+    import types
+
+    try:
+        import gi  # noqa: F401
+
+        return
+    except ImportError:
+        pass
+
+    gi = types.ModuleType("gi")
+    gi.require_version = lambda *a, **k: None
+    repo = types.ModuleType("gi.repository")
+
+    class _Any:
+        def __init__(self, *a, **k):
+            pass
+
+        def __getattr__(self, name):
+            return _Any()
+
+        def __call__(self, *a, **k):
+            return _Any()
+
+    def _make_class(name):
+        return type(name, (object,), {
+            "__init__": lambda self, *a, **k: None,
+            "__getattr__": lambda self, n: (lambda *a, **k: None),
+        })
+
+    class _Mod:
+        def __init__(self):
+            self._cache = {}
+
+        def __getattr__(self, name):
+            if name not in self._cache:
+                self._cache[name] = _make_class(name) if name[:1].isupper() else _Any()
+            return self._cache[name]
+
+    for name in ("Gtk", "Gdk", "GLib", "Pango", "PangoCairo", "Gio", "GdkPixbuf"):
+        setattr(repo, name, _Mod())
+
+    gi.repository = repo
+    sys.modules["gi"] = gi
+    sys.modules["gi.repository"] = repo
+
+
+_install_gi_stub_if_missing()
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 STABLE_DIR = PROJECT_DIR / "stable"
 PROJECT_DICT_DIR = PROJECT_DIR / "dictionary"

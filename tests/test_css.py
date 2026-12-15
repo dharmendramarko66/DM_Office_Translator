@@ -49,7 +49,9 @@ def test_no_multi_value_radius_or_padding():
         prop, value = declaration.split(":", 1)
         prop = prop.strip().splitlines()[-1].strip()
         value = value.strip().strip("}")
-        if prop in ("border-radius", "padding", "margin") and len(value.split()) > 1:
+        # v3.15.1 — GTK3 `padding`/`margin` का shorthand (जैसे 10px 18px) स्वीकार करता है;
+        # सिर्फ़ multi-value `border-radius` पर पूरी stylesheet fail होती है।
+        if prop == "border-radius" and len(value.split()) > 1:
             offenders.append(f"{prop}: {value}")
 
     assert offenders == [], f"GTK3 अस्वीकार करेगा: {offenders}"

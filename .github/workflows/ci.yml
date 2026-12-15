@@ -16,6 +16,7 @@ jobs:
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
+      # v3.15.1 — ये स्क्रिप्ट पूरी तरह shellcheck-साफ़ हैं
       - name: Shellcheck all shell scripts
         run: |
           shellcheck stable/*.sh \
@@ -60,7 +61,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dm-office-tools-deb
-          path: dm-office-tools_*_amd64.deb
+          path: |
+            dm-office-tools_*_all.deb
+            dm-office-tools_*_amd64.deb
           if-no-files-found: error
 
   # NOTE: gh-pages apt रेपो में publish करने के लिए GPG signing

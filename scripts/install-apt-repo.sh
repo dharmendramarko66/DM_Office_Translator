@@ -53,7 +53,9 @@ run() {
 echo "=========================================="
 echo " DM Office Translator — APT सेटअप"
 echo "=========================================="
-echo " सिस्टम  : $(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-अज्ञात}")"
+# shellcheck source=/dev/null
+. /etc/os-release 2>/dev/null || true
+echo " सिस्टम  : ${PRETTY_NAME:-अज्ञात}"
 echo " सूट     : $SUITE"
 echo " स्रोत   : $REPO_URL"
 echo "=========================================="
