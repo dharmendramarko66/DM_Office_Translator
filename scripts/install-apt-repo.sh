@@ -28,7 +28,8 @@ REMOVE=0
 # v3.15.0 — डाउनलोड की गई अस्थायी key हमेशा साफ़ हो
 TMP_KEY=""
 cleanup_key() {
-    [ -n "$TMP_KEY" ] && [ -f "$TMP_KEY" ] && rm -f "$TMP_KEY"
+    # v3.15.0 — `set -e` में यह शृंखला विफल होने पर exit code 1 न लौटाए
+    [ -n "$TMP_KEY" ] && [ -f "$TMP_KEY" ] && rm -f "$TMP_KEY" || true
 }
 trap cleanup_key EXIT INT TERM
 case "${1:-}" in
