@@ -225,3 +225,14 @@ def test_e2h_dict_offline_no_network(monkeypatch):
 
     result, _unknown = e2h.translate_with_meta("aarav")
     assert result.strip()
+
+
+# ------------------------------------------------------------
+# v3.15.5 — E2H: अंग्रेज़ी विराम-चिह्न वाले शब्द
+# ------------------------------------------------------------
+def test_e2h_word_with_period():
+    assert e2h.translate("bye.").strip()
+
+
+def test_e2h_word_in_brackets():
+    assert e2h.translate("(bye)").strip()

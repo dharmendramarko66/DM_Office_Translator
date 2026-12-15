@@ -99,6 +99,9 @@ google_temporarily_disabled = False
 GOOGLE_FAILURE_FILE = os.path.join(USER_DATA_DIR, "google_failure_until")
 GOOGLE_FAILURE_COOLDOWN = 10 * 60  # 10 minutes (v3.0.4)
 
+# v3.15.5 — देवनागरी अक्षर (विराम-चिह्न । ॥ ॰ छोड़कर), ताकि "आए।" भी dictionary से मिले
+DEVANAGARI_LETTER_CLASS = r"\u0900-\u0963\u0966-\u096F\u0971-\u097F"
+
 ONLINE_TIMEOUT = (3.0, 6.0)   # v3.14.15 — धीमे कार्यालयी नेटवर्क पर भी मौका
 
 # प्रति translation में अधिकतम Google requests (हर unresolved
@@ -752,10 +755,11 @@ def load_dictionary(dict_dirs=None):
     # Longest Hindi phrases first.
     keys = sorted(dictionary, key=len, reverse=True)
 
+    # v3.15.5 — सीमा में । ॥ ॰ को अक्षर न मानें, वरना "आए।" match नहीं होता
     combined = re.compile(
-        r"(?<![\u0900-\u097F])(?:"
+        r"(?<![" + DEVANAGARI_LETTER_CLASS + r"])(?:"
         + "|".join(re.escape(k) for k in keys)
-        + r")(?![\u0900-\u097F])"
+        + r")(?![" + DEVANAGARI_LETTER_CLASS + r"])"
     )
 
     _LOAD_CACHE["signature"] = signature
@@ -795,7 +799,7 @@ def google_transliterate_h2e(text):
     except Exception:
         return ""
 
-    if not roman or re.search(r"[\u0900-\u097F]", roman):
+    if not roman or re.search(r"[" + DEVANAGARI_LETTER_CLASS + r"]", roman):
         return ""
 
     return roman.title()
@@ -896,7 +900,7 @@ def translate_with_meta(text):
     )
 
     has_unresolved_hindi = bool(
-        re.search(r"[\u0900-\u097F]", unresolved_text)
+        re.search(r"[" + DEVANAGARI_LETTER_CLASS + r"]", unresolved_text)
     )
 
     # 3. अगर कोई unresolved Hindi नहीं है, तो Google को
@@ -934,7 +938,7 @@ def translate_with_meta(text):
         for index, (kind, value) in enumerate(segments):
             if kind != "unresolved":
                 continue
-            if not re.search(r"[\u0900-\u097F]", value):
+            if not re.search(r"[" + DEVANAGARI_LETTER_CLASS + r"]", value):
                 continue
             if (
                 google_temporarily_disabled
@@ -1016,14 +1020,9 @@ def translate_with_meta(text):
     # segment → Google का अनुवाद; बाकी Hindi → offline phonetic
     # fallback; केवल spaces/punctuation → जस की तस।
     final_parts = []
-    keep_caps = set()      # v3.12.2 — नाम बड़े अक्षरों में रहें
 
     for index, (kind, value) in enumerate(segments):
         if kind == "dictionary":
-            # v3.12.4 — punctuation हटाकर नाम रखें, वरना "Dixit," match नहीं होगा
-            keep_caps.update(
-                word.strip(".,;:!?()[]\"'") for word in value.split()
-            )
             final_parts.append(value)
         elif index in online_results:
             # Online अनुवाद के साथ segment के original spaces
@@ -1033,7 +1032,7 @@ def translate_with_meta(text):
             final_parts.append(
                 leading + online_results[index] + trailing
             )
-        elif re.search(r"[\u0900-\u097F]", value):
+        elif re.search(r"[" + DEVANAGARI_LETTER_CLASS + r"]", value):
             # v3.2.0 — transliterated नामों का पहला अक्षर बड़ा रहे
             # (ram kumar → Ram Kumar), पर Google के अनुवाद जैसे हैं वैसे।
             transliterated = h2e_offline_transliterate(value)
@@ -1059,11 +1058,11 @@ def translate_with_meta(text):
         result = re.sub(r" +", " ", result)
     result = result.strip()
 
-    # v3.9.6 — कैपिटलाइजेशन का फ़ैसला अब पूरी तरह विकल्प के हाथ में है;
-    # बंद हो तो पहला अक्षर भी बड़ा नहीं होगा।
+    # v3.15.4 — Auto-Capitalize बंद हो तो पूरा H2E आउटपुट छोटे अक्षरों में,
+    # चाहे शब्द डिक्शनरी से आया हो, ऑनलाइन अनुवाद/लिप्यंतरण से, या ऑफलाइन से।
     if text_options is not None:
         result = text_options.apply_options(
-            result, lower_when_off=not skip_dictionary, keep_caps=keep_caps
+            result, lower_when_off=True, keep_caps=None
         )
 
     return result, unknown_words

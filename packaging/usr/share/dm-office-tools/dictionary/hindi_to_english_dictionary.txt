@@ -61,7 +61,7 @@
 उर्फ=Alias
 अलीपुर=Alipur
 अलीराजपुर=Alirajpur
-स्वीकार=Allowed
+स्वीकार=Swikar
 के साथ=Along With
 अलोनी=Aloni
 अलोनिया=Alonia
@@ -1136,7 +1136,7 @@
 एल.आई.जी. कॉलोनी=LIG Colony
 लिंगा=Linga
 लिंक रोड=Link Road
-निवासी=Living
+निवासी=R/o
 लोधी=Lodhi
 लोढ़ीखेड़ा=Lodhikhera
 लोहारा=Lohara
@@ -5835,3 +5835,7 @@ Jabalpur=जबलपुर
 हिरन नदी पुल=Hiran Nadi Pul
 मप्र=MP
 ०=.
+स्व=Late
+आए=Aye
+गए=Gaye
+लिए=Liye

@@ -255,3 +255,92 @@ def test_google_transliterate_h2e_shapes_output(monkeypatch):
 
     monkeypatch.setattr(h2e, "_get_session", lambda: _Session())
     assert h2e.google_transliterate_h2e("निर्भय") == "Nirbhay"
+
+
+# ------------------------------------------------------------
+# v3.15.4 — Auto-Capitalize बंद हो तो पूरा H2E आउटपुट lowercase
+# ------------------------------------------------------------
+def _cap_off(monkeypatch, off=True):
+    """Auto-Capitalisation का मार्कर सेट करें।"""
+    marker = os.path.join(h2e.USER_DATA_DIR, "option_cap_off")
+    if off:
+        with open(marker, "w", encoding="utf-8"):
+            pass
+    elif os.path.exists(marker):
+        os.remove(marker)
+    if hasattr(h2e, "CAP_OFF_MARKER"):
+        monkeypatch.setattr(h2e, "CAP_OFF_MARKER", marker, raising=False)
+    return marker
+
+
+def test_cap_off_offline_transliteration_is_lowercase(monkeypatch):
+    _clear_modes()
+    _cap_off(monkeypatch, True)
+    result, _unknown = h2e.translate_with_meta("पानी")
+    assert result.strip() == "pani", result
+
+
+def test_cap_off_dictionary_word_is_lowercase(monkeypatch, tmp_path):
+    """डिक्शनरी में सहेजा बड़े अक्षर वाला शब्द भी छोटा हो जाए।"""
+    _clear_modes()
+    _cap_off(monkeypatch, True)
+
+    dict_dir = tmp_path / "dict"
+    dict_dir.mkdir()
+    (dict_dir / "hindi_to_english_dictionary.txt").write_text(
+        "दिल्ली=Delhi\n", encoding="utf-8"
+    )
+
+    monkeypatch.setattr(h2e, "USER_DICT_DIR", str(dict_dir), raising=False)
+    monkeypatch.setattr(h2e, "SYSTEM_DICT_DIR", str(dict_dir), raising=False)
+    monkeypatch.setattr(h2e, "_LOAD_CACHE", {"signature": None, "value": None}, raising=False)
+
+    result, _unknown = h2e.translate_with_meta("दिल्ली")
+    assert result.strip() == "delhi", result
+
+
+def test_cap_off_online_transliteration_is_lowercase(monkeypatch):
+    _clear_modes()
+    _cap_off(monkeypatch, True)
+    _set_mode("dict_online_mode")
+    monkeypatch.setattr(h2e, "google_transliterate_h2e", lambda text: "Nirbhay")
+    monkeypatch.setattr(h2e, "google_cooldown_active", lambda: False)
+    monkeypatch.setattr(h2e, "google_temporarily_disabled", False, raising=False)
+
+    result, _unknown = h2e.translate_with_meta("निर्भय")
+    assert result.strip() == "nirbhay", result
+
+
+def test_cap_on_still_capitalises(monkeypatch):
+    """Auto-Capitalize चालू रहने पर पहला अक्षर बड़ा ही रहे।"""
+    _clear_modes()
+    _cap_off(monkeypatch, False)
+    result, _unknown = h2e.translate_with_meta("पानी")
+    assert result.strip() == "Pani", result
+
+
+# ------------------------------------------------------------
+# v3.15.5 — देवनागरी विराम-चिह्न (। ॥ ॰) के साथ dictionary मैचिंग
+# ------------------------------------------------------------
+@pytest.mark.parametrize("text", ["दिल्ली।", "दिल्ली॥", "दिल्ली,"])
+def test_dictionary_matches_with_devanagari_punctuation(monkeypatch, tmp_path, text):
+    """विराम-चिह्न लगा होने पर भी dictionary शब्द मिले और चिह्न बचे रहे।"""
+    dict_dir = tmp_path / "dict"
+    dict_dir.mkdir()
+    (dict_dir / "hindi_to_english_dictionary.txt").write_text(
+        "दिल्ली=Delhi\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(h2e, "USER_DICT_DIR", str(dict_dir), raising=False)
+    monkeypatch.setattr(h2e, "SYSTEM_DICT_DIR", str(dict_dir), raising=False)
+    monkeypatch.setattr(h2e, "_LOAD_CACHE", {"signature": None, "value": None}, raising=False)
+
+    result, _unknown = h2e.translate_with_meta(text)
+    # dictionary मिली (dilli नहीं), और विराम-चिह्न जैसा था वैसा ही
+    assert result.startswith(("Delhi", "delhi")), result
+    assert result.endswith(text[-1]), result
+
+
+def test_danda_alone_is_not_transliterated():
+    """अकेला । या ॥ लिप्यंतरण/अनुवाद के लिए न जाए।"""
+    assert h2e.translate("।").strip() in ("।", ".")
+    assert h2e.translate("॥").strip() in ("॥", "..")
