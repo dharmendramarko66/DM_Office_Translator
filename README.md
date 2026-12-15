@@ -4,6 +4,10 @@
 
 **स्मार्ट ऑफिस हाइब्रिड ट्रांसलेटर एवं स्मार्ट डिक्शनरी मैनेजर**
 
+[![Version](https://img.shields.io/badge/version-3.15.0-blue)](#version-history)
+[![Status](https://img.shields.io/badge/status-stable-success)](#)
+[![Platform](https://img.shields.io/badge/platform-Ubuntu%2022.04%20%7C%2024.04%20%7C%2026.04-orange)](#system-requirements)
+
 > अंग्रेज़ी ↔ हिन्दी डेटा एंट्री के काम को तेज़, आसान और व्यवस्थित बनाने वाला Ubuntu/Debian आधारित टूल।
 
 | जानकारी | विवरण | 
