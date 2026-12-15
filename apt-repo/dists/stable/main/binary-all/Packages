@@ -17,3 +17,60 @@ Description: DM Office Translator
  data entry in Court and Government offices with Dictionary Manager and
  keyboard shortcuts.
 
+Package: dm-office-tools
+Version: 3.15.1
+Architecture: all
+Maintainer: Dharmendra Marko
+Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-pango-1.0, python3-requests, wl-clipboard | xclip | xsel
+Recommends: libnotify-bin
+Filename: pool/main/d/dm-office-tools/dm-office-tools_3.15.1_all.deb
+Size: 1216786
+MD5sum: 66bfee4ed7cbdacf5fcdd47b2cef40be
+SHA1: 973dae26ddd82d755b6d76147b86e9bb9617c2ae
+SHA256: 6119a39d55d9a674e90526d24aa495de005cc9cddaf2471a6cd12a6aac7e2aad
+Section: office
+Priority: optional
+Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
+Description: DM Office Translator
+ Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
+ data entry in Court and Government offices with Dictionary Manager and
+ keyboard shortcuts.
+
+Package: dm-office-tools
+Version: 3.15.2
+Architecture: all
+Maintainer: Dharmendra Marko
+Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-pango-1.0, python3-requests, wl-clipboard | xclip | xsel
+Recommends: libnotify-bin
+Filename: pool/main/d/dm-office-tools/dm-office-tools_3.15.2_all.deb
+Size: 1217342
+MD5sum: 7a1d1e28c6393de5b6ec42af16e068ac
+SHA1: 212d36d0ef090f053d12b73dd3330496511fc5b1
+SHA256: f18d5a0561ee3b7727d3886301edc9ea2c153eb8c7001563da34aa78c7c687f7
+Section: office
+Priority: optional
+Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
+Description: DM Office Translator
+ Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
+ data entry in Court and Government offices with Dictionary Manager and
+ keyboard shortcuts.
+
+Package: dm-office-tools
+Version: 3.15.3
+Architecture: all
+Maintainer: Dharmendra Marko
+Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-pango-1.0, python3-requests, wl-clipboard | xclip | xsel
+Recommends: libnotify-bin
+Filename: pool/main/d/dm-office-tools/dm-office-tools_3.15.3_all.deb
+Size: 1218136
+MD5sum: 20618b2538117085b9652e16f39bfbbb
+SHA1: e0689a34af7eb7a6559eb314778872ed6ad53780
+SHA256: c32eff459b10e8e4a73ca3ddcc071881ff55b890eae0f3b9a21323a56ace82ec
+Section: office
+Priority: optional
+Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
+Description: DM Office Translator
+ Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
+ data entry in Court and Government offices with Dictionary Manager and
+ keyboard shortcuts.
+

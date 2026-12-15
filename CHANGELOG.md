@@ -1,3 +1,44 @@
+## [3.15.3] — 2026-12-15
+
+### Fixed
+- **H2E (डिक्शनरी + ऑनलाइन):** ऑनलाइन लिप्यंतरण में `leading`/`trailing` स्पेस दो बार जुड़ रहे थे
+  (एक बार यहाँ, एक बार final loop में) — अब सिर्फ़ final loop में जुड़ते हैं।
+- **`dm-office-tools-translit`:**
+  - `status` अब पूरी तरह read-only — कोई मार्कर न बनाता, न हटाता; सिर्फ़ पढ़कर संदेश देता है।
+  - `on`/`toggle` से Online चालू करते समय `prev_dict_mode` सिर्फ़ तभी सहेजा जाता है जब पहले
+    Online बंद था — दो बार `on` चलाने पर पिछला `dict_online` मोड ओवरराइट नहीं होता।
+
+## [3.15.2] — 2026-12-15
+
+### Changed
+- **तीनों मोड अब साफ़ अलग (H2E):**
+  - **Online** (Alt+T): डिक्शनरी skip, पूरा पाठ Google से **अनुवाद**।
+  - **Dictionary + Online:** पहले डिक्शनरी, बचे शब्दों का Google से **लिप्यंतरण**
+    (नया `google_transliterate_h2e()`, `dt=rm`) — अनुवाद नहीं; विफल होने पर ऑफलाइन लिप्यंतरण।
+    लिप्यंतरित शब्द लाल हाइलाइट के लिए `unknown_words` में जाते हैं।
+  - **Dictionary + Offline:** बचे शब्द सिर्फ़ ऑफलाइन लिप्यंतरण — कोई नेटवर्क कॉल नहीं।
+- **`Alt + T` (dm-office-tools-translit):** Online चालू करने से पहले पिछला डिक्शनरी मोड
+  `~/.dm_office_tools/prev_dict_mode` में सहेजा जाता है और बंद करने पर वही मोड वापस आता है।
+- **ऐप UI सिंक:** विंडो पर फ़ोकस आते ही `refresh_online_state()` चलता है, इसलिए Alt+T या
+  `dm-office-tools-mode` से मोड बदलने पर खुला ऐप तुरंत सही बटन दिखाता है।
+  "Dictionary + Online" का टूलटिप अब "पहले डिक्शनरी, बचे हुए शब्द ऑनलाइन लिप्यंतरण से"।
+
+### Tests
+- तीनों मोड के यूनिट टेस्ट (नेटवर्क mock करके) — H2E व E2H, कुल 134 टेस्ट पास।
+
+## [3.15.1] — 2026-12-15
+
+### Fixed
+- **हिन्दी → अंग्रेज़ी, "डिक्शनरी + ऑनलाइन" में बचे शब्द अब लिप्यंतरण होते हैं, अनुवाद नहीं:**
+  3.14.15 में Google की शर्त `(skip_dictionary or dict_online_mode())` कर दी गई थी, जिससे
+  डिक्शनरी में न मिलने वाले शब्द Google से अनुवाद हो रहे थे (पानी → Water)। अब शर्त फिर
+  `skip_dictionary` है — पानी → Pani, कुर्सी → Kursi। Google अनुवाद सिर्फ़ Online मोड में।
+
+### Fixed (CI)
+- `tests/conftest.py` में gi स्टब, `tests/test_css.py` में सिर्फ़ `border-radius` की जाँच,
+  `postinst` का अनुपयोगी `MENU_FILE`, `cleanup.sh` में `ls` → `find`, `install-apt-repo.sh` का
+  SC1091, और CI artifact में `_all.deb`।
+
 ## [3.15.0] — 2026-12-15
 
 ### Changed (पैकेजिंग)

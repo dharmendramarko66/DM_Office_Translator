@@ -768,6 +768,39 @@ def load_dictionary(dict_dirs=None):
 # Main translation flow
 # ---------------------------------------------------------
 
+def google_transliterate_h2e(text):
+    """v3.15.2 — हिन्दी → रोमन ऑनलाइन लिप्यंतरण (Translation नहीं)।
+
+    Google gtx का `dt=rm` रोमनाइज़ेशन लौटाता है: निर्भय → Nirbhay।
+    कुछ भी गड़बड़ हो या देवनागरी बच जाए तो खाली स्ट्रिंग लौटती है, ताकि
+    कॉलर ऑफलाइन लिप्यंतरण पर गिर सके।
+    """
+    core = (text or "").strip()
+    if not core:
+        return ""
+
+    try:
+        response = _get_session().get(
+            "https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": "hi", "tl": "en", "dt": "rm", "q": core},
+            timeout=ONLINE_TIMEOUT,
+        )
+        response.raise_for_status()
+        data = response.json()
+        roman = "".join(
+            item[3]
+            for item in (data[0] or [])
+            if isinstance(item, list) and len(item) > 3 and item[3]
+        ).strip()
+    except Exception:
+        return ""
+
+    if not roman or re.search(r"[\u0900-\u097F]", roman):
+        return ""
+
+    return roman.title()
+
+
 def translate_with_meta(text):
     """थ्रेड-सेफ़ अनुवाद pipeline — (result, unknown_words) लौटाता है (v3.13.3)।"""
     global google_temporarily_disabled
@@ -879,9 +912,17 @@ def translate_with_meta(text):
     # इसीलिए नीचे Google वाला हिस्सा सिर्फ़ skip_dictionary पर चलता है।
     online_results = {}
 
+    # v3.15.2 — तीनों मोड साफ़ अलग:
+    #   1. Online (skip_dictionary)            → पूरा पाठ Google से अनुवाद
+    #   2. Dictionary + Online (dict_online)   → बचे शब्द Google से लिप्यंतरण
+    #   3. Dictionary + Offline                → बचे शब्द सिर्फ़ ऑफलाइन लिप्यंतरण
+    mode_online = bool(skip_dictionary)
+    mode_dict_online = (
+        (not skip_dictionary) and dict_online_mode() and not offline
+    )
+
     if (
-        # v3.14.15 — "डिक्शनरी + ऑनलाइन" में भी जो शब्द न मिलें वे Google से
-        (skip_dictionary or dict_online_mode())
+        (mode_online or mode_dict_online)
         and has_unresolved_hindi
         and not offline
         and not google_temporarily_disabled
@@ -906,6 +947,21 @@ def translate_with_meta(text):
             # Segment के बीच का Hindi core ही Google को भेजें —
             # आस-पास के spaces output में सुरक्षित रहेंगे।
             core = value.strip()
+
+            # v3.15.2 — मोड 2 में अनुवाद नहीं, लिप्यंतरण चाहिए
+            if mode_dict_online:
+                roman = google_transliterate_h2e(core)
+                if roman:
+                    # v3.15.3 — leading/trailing यहाँ नहीं जोड़ते;
+                    # नीचे final loop में एक ही बार जुड़ते हैं
+                    online_results[index] = roman
+                    # लाल हाइलाइट के लिए याद रखें (E2H जैसा)
+                    for word in roman.split():
+                        clean = word.strip(".,;:!?()[]\"'")
+                        if clean and re.search(r"[A-Za-z]", clean):
+                            unknown_words.append(clean)
+                # विफल → नीचे ऑफलाइन लिप्यंतरण अपने आप चलेगा
+                continue
 
             # v3.1.9 — कई providers क्रम से (Google gtx → clients5 → MyMemory),
             # क्योंकि कुछ नेटवर्क पर Google HTML "Sorry..." पेज लौटाता है।

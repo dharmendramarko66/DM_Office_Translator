@@ -15,8 +15,13 @@ DATA_DIR="$HOME/.dm_office_tools"
 MARKER="$DATA_DIR/transliteration_mode"
 OFFLINE_MARKER="$DATA_DIR/offline_mode"
 DICT_ONLINE_MARKER="$DATA_DIR/dict_online_mode"
+PREV_MODE_FILE="$DATA_DIR/prev_dict_mode"   # v3.15.2 — Alt+T से पहले का मोड
 
 mkdir -p "$DATA_DIR" 2>/dev/null || true
+
+# v3.15.3 — चालू करने से पहले की स्थिति याद रखें (दो बार on चलने पर prev मोड बिगड़े नहीं)
+WAS_ON=0
+[ -e "$MARKER" ] && WAS_ON=1
 
 case "${1:-toggle}" in
     on)
@@ -24,7 +29,18 @@ case "${1:-toggle}" in
     off)
         rm -f "$MARKER" ;;
     status)
-        ;;
+        # v3.15.3 — पूरी तरह read-only: कोई मार्कर न बने, न हटे
+        if [ -e "$MARKER" ]; then
+            MSG="Online mode: ON — पूरा पाठ Google से (dictionary skip)"
+        elif [ -e "$DICT_ONLINE_MARKER" ]; then
+            MSG="Online mode: OFF — डिक्शनरी + ऑनलाइन (लिप्यंतरण)"
+        elif [ -e "$OFFLINE_MARKER" ]; then
+            MSG="Online mode: OFF — डिक्शनरी + ऑफलाइन (कोई network नहीं)"
+        else
+            MSG="Online mode: OFF — डिक्शनरी + ऑफलाइन (कोई network नहीं)"
+        fi
+        echo "$MSG"
+        exit 0 ;;
     *)
         if [ -e "$MARKER" ]; then
             rm -f "$MARKER"
@@ -34,18 +50,34 @@ case "${1:-toggle}" in
 esac
 
 if [ -e "$MARKER" ]; then
-    # v3.14.15 — Online मोड चालू: offline / dict-online मार्कर हटाएँ
+    # v3.15.2 — Online चालू करने से पहले पिछला डिक्शनरी मोड याद रखें
+    # v3.15.3 — सिर्फ़ तभी, जब पहले से चालू न हो (दो बार `on` पर prev न बिगड़े)
+    if [ "$WAS_ON" -eq 0 ]; then
+        if [ -e "$DICT_ONLINE_MARKER" ]; then
+            echo "dict_online" > "$PREV_MODE_FILE"
+        else
+            echo "dict_offline" > "$PREV_MODE_FILE"
+        fi
+    fi
     rm -f "$OFFLINE_MARKER" "$DICT_ONLINE_MARKER"
     MSG="Online mode: ON — पूरा पाठ Google से (dictionary skip)"
 else
-    # v3.14.15 — बंद करते समय जो मोड अभी चल रहा है, वही बताएँ
-    if [ -e "$OFFLINE_MARKER" ]; then
-        MSG="Online mode: OFF — dictionary + offline (कोई network नहीं)"
-    elif [ -e "$DICT_ONLINE_MARKER" ]; then
-        MSG="Online mode: OFF — dictionary + Google (बचे शब्द Google से)"
-    else
-        MSG="Online mode: OFF — dictionary + offline (कोई network नहीं)"
-    fi
+    # v3.15.2 — बंद करते समय पिछला डिक्शनरी मोड वापस लौटाएँ
+    PREV_MODE="dict_offline"
+    [ -f "$PREV_MODE_FILE" ] && PREV_MODE="$(cat "$PREV_MODE_FILE" 2>/dev/null)"
+    case "$PREV_MODE" in
+        dict_online)
+            : > "$DICT_ONLINE_MARKER"
+            rm -f "$OFFLINE_MARKER"
+            MSG="Online mode: OFF — डिक्शनरी + ऑनलाइन (लिप्यंतरण)"
+            ;;
+        *)
+            : > "$OFFLINE_MARKER"
+            rm -f "$DICT_ONLINE_MARKER"
+            MSG="Online mode: OFF — डिक्शनरी + ऑफलाइन (कोई network नहीं)"
+            ;;
+    esac
+    rm -f "$PREV_MODE_FILE"
 fi
 
 echo "$MSG"

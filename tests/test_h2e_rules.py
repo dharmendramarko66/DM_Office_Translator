@@ -152,3 +152,106 @@ def test_zwnj_input(tmp_path, monkeypatch):
 
     assert h2e.normalize_text("दी\u200cक्षित") == "दीक्षित"
     assert h2e.translate("दी\u200cक्षित") == h2e.translate("दीक्षित")
+
+
+# ------------------------------------------------------------
+# v3.15.2 — तीनों मोड अलग-अलग: Online / Dictionary+Online / Dictionary+Offline
+# ------------------------------------------------------------
+def _set_mode(marker_name):
+    """USER_DATA_DIR में मोड मार्कर बनाएँ (conftest ने इसे tmp पर अलग रखा है)।"""
+    path = os.path.join(h2e.USER_DATA_DIR, marker_name)
+    with open(path, "w", encoding="utf-8"):
+        pass
+    return path
+
+
+def _clear_modes():
+    for name in ("transliteration_mode", "dict_online_mode", "offline_mode"):
+        path = os.path.join(h2e.USER_DATA_DIR, name)
+        if os.path.exists(path):
+            os.remove(path)
+
+
+def test_online_mode_uses_google_translation(monkeypatch):
+    """मोड 1 — Online: डिक्शनरी skip, पूरा पाठ Google अनुवाद से।"""
+    _clear_modes()
+    _set_mode("transliteration_mode")
+
+    calls = []
+
+    def fake_translate(text, source, target, session=None, timeout=None):
+        calls.append((text, source, target))
+        return "Water", "fake"
+
+    monkeypatch.setattr(h2e.translation_providers, "translate", fake_translate)
+    monkeypatch.setattr(h2e, "google_cooldown_active", lambda: False)
+    monkeypatch.setattr(h2e, "google_temporarily_disabled", False, raising=False)
+
+    result, _unknown = h2e.translate_with_meta("पानी")
+    assert calls, "Online मोड में Google अनुवाद कॉल होना चाहिए"
+    assert result.strip() == "Water"
+
+
+def test_dict_online_mode_transliterates_leftovers(monkeypatch):
+    """मोड 2 — डिक्शनरी + ऑनलाइन: बचे शब्दों का लिप्यंतरण, अनुवाद नहीं।"""
+    _clear_modes()
+    _set_mode("dict_online_mode")
+
+    def fail_translate(*_a, **_k):
+        raise AssertionError("इस मोड में अनुवाद नहीं होना चाहिए")
+
+    monkeypatch.setattr(h2e.translation_providers, "translate", fail_translate)
+    monkeypatch.setattr(h2e, "google_transliterate_h2e", lambda text: "Pani")
+    monkeypatch.setattr(h2e, "google_cooldown_active", lambda: False)
+    monkeypatch.setattr(h2e, "google_temporarily_disabled", False, raising=False)
+
+    result, unknown = h2e.translate_with_meta("पानी")
+    assert result.strip() == "Pani"
+    assert "Pani" in unknown, "ऑनलाइन लिप्यंतरण वाले शब्द लाल दिखने चाहिए"
+
+
+def test_dict_offline_mode_never_calls_network(monkeypatch):
+    """मोड 3 — डिक्शनरी + ऑफलाइन: कोई नेटवर्क कॉल नहीं।"""
+    _clear_modes()
+
+    def no_network(*_a, **_k):
+        raise AssertionError("ऑफलाइन मोड में नेटवर्क नहीं होना चाहिए")
+
+    monkeypatch.setattr(h2e.translation_providers, "translate", no_network)
+    monkeypatch.setattr(h2e, "google_transliterate_h2e", no_network)
+    monkeypatch.setattr(h2e, "_get_session", no_network)
+
+    result, unknown = h2e.translate_with_meta("पानी")
+    assert result.strip().lower() == "pani"
+    assert "Pani" in unknown
+
+
+def test_dict_online_falls_back_to_offline_when_online_fails(monkeypatch):
+    """मोड 2 में ऑनलाइन लिप्यंतरण विफल हो तो ऑफलाइन fallback।"""
+    _clear_modes()
+    _set_mode("dict_online_mode")
+
+    monkeypatch.setattr(h2e, "google_transliterate_h2e", lambda text: "")
+    monkeypatch.setattr(h2e, "google_cooldown_active", lambda: False)
+    monkeypatch.setattr(h2e, "google_temporarily_disabled", False, raising=False)
+
+    result, _unknown = h2e.translate_with_meta("पानी")
+    assert result.strip().lower() == "pani"
+
+
+def test_google_transliterate_h2e_shapes_output(monkeypatch):
+    """helper: Google gtx (dt=rm) से रोमन, Title Case में।"""
+    class _Resp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return [[["निर्भय", "nirbhay", None, "Nirbhay"]]]
+
+    class _Session:
+        def get(self, url, params=None, timeout=None):
+            assert params["dt"] == "rm" and params["sl"] == "hi" and params["tl"] == "en"
+            return _Resp()
+
+    monkeypatch.setattr(h2e, "_get_session", lambda: _Session())
+    assert h2e.google_transliterate_h2e("निर्भय") == "Nirbhay"

@@ -809,6 +809,8 @@ class Dashboard(Gtk.Window):
 
         self.add_events(Gdk.EventMask.KEY_PRESS_MASK)
         self.connect("key-press-event", self.on_window_key_press)
+        # v3.15.2 — Alt+T / dm-office-tools-mode से मोड बदले तो ऐप तुरंत दिखाए
+        self.connect("focus-in-event", self._on_window_focus_in)
         # v3.14.7 — फ़ोकस रेखा सिर्फ़ कीबोर्ड से चलने पर
         self.connect("key-press-event", self.on_kbd_nav_key)
         self.connect("button-press-event", self.on_mouse_nav)
@@ -1451,7 +1453,9 @@ class Dashboard(Gtk.Window):
         self.rb_mode_dict_online = Gtk.RadioButton.new_with_label_from_widget(
             self.rb_mode_online, self.t("mode_dict_online")
         )
-        self.rb_mode_dict_online.set_tooltip_text("dictionary पहले, जो शब्द न मिलें वे Google से")
+        self.rb_mode_dict_online.set_tooltip_text(
+            "पहले डिक्शनरी, बचे हुए शब्द ऑनलाइन लिप्यंतरण (Transliteration) से"
+        )
         self.rb_mode_dict_offline = Gtk.RadioButton.new_with_label_from_widget(
             self.rb_mode_online, self.t("mode_dict_offline")
         )
@@ -1982,6 +1986,14 @@ class Dashboard(Gtk.Window):
     # ------------------------------------------------------------
     # State & Mode
     # ------------------------------------------------------------
+    def _on_window_focus_in(self, *_args):
+        """v3.15.2 — फ़ोकस आने पर मोड/ऑनलाइन स्थिति फिर पढ़ें।"""
+        try:
+            self.refresh_online_state()
+        except Exception:
+            pass
+        return False
+
     def tick_clock(self):
         now = datetime.datetime.now()
         self.clock_label.set_markup(

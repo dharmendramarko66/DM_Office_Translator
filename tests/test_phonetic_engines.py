@@ -165,3 +165,63 @@ def test_acronyms_stay_latin(tmp_path, monkeypatch):
 def test_acronym_from_dictionary(tmp_path, monkeypatch):
     _temp_dict(tmp_path, monkeypatch, "FIR=प्रथम सूचना रिपोर्ट\n")
     assert e2h.translate("FIR") == "प्रथम सूचना रिपोर्ट"
+
+
+import os  # v3.15.2 — मोड मार्कर के लिए
+
+# ------------------------------------------------------------
+# v3.15.2 — E2H के तीन मोड: Online अनुवाद / Dict+Online लिप्यंतरण / Dict+Offline
+# ------------------------------------------------------------
+def _set_mode(marker_name):
+    path = os.path.join(e2h.USER_DATA_DIR, marker_name)
+    with open(path, "w", encoding="utf-8"):
+        pass
+    return path
+
+
+def _clear_modes():
+    for name in ("transliteration_mode", "dict_online_mode", "offline_mode"):
+        path = os.path.join(e2h.USER_DATA_DIR, name)
+        if os.path.exists(path):
+            os.remove(path)
+
+
+def test_e2h_online_mode_translates(monkeypatch):
+    """मोड 1 — Online: डिक्शनरी skip, Google अनुवाद।"""
+    _clear_modes()
+    _set_mode("transliteration_mode")
+    monkeypatch.setattr(e2h, "google_translate_text", lambda text: "पानी")
+
+    result, _unknown = e2h.translate_with_meta("water")
+    assert "पानी" in result
+
+
+def test_e2h_dict_online_transliterates(monkeypatch):
+    """मोड 2 — डिक्शनरी + ऑनलाइन: बचे शब्दों का लिप्यंतरण।"""
+    _clear_modes()
+    _set_mode("dict_online_mode")
+    called = {"batch": 0}
+
+    def fake_batch(words):
+        called["batch"] += 1
+        return ["आरव" for _ in words]
+
+    monkeypatch.setattr(e2h, "google_transliterate_batch", fake_batch)
+
+    result, _unknown = e2h.translate_with_meta("aarav")
+    assert called["batch"] >= 1, "डिक्शनरी + ऑनलाइन में लिप्यंतरण कॉल चाहिए"
+    assert "आरव" in result
+
+
+def test_e2h_dict_offline_no_network(monkeypatch):
+    """मोड 3 — डिक्शनरी + ऑफलाइन: कोई नेटवर्क कॉल नहीं।"""
+    _clear_modes()
+
+    def no_network(*_a, **_k):
+        raise AssertionError("ऑफलाइन मोड में नेटवर्क नहीं होना चाहिए")
+
+    monkeypatch.setattr(e2h, "google_transliterate_batch", no_network)
+    monkeypatch.setattr(e2h, "google_translate_text", no_network)
+
+    result, _unknown = e2h.translate_with_meta("aarav")
+    assert result.strip()
