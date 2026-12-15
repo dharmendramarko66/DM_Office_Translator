@@ -90,13 +90,16 @@ if [ -d "$POOL" ]; then
     echo "   कुल .deb: $TOTAL"
 
     # संस्करण के अनुसार क्रम (पुराने पहले), नवीनतम KEEP छोड़ दें
+    # v3.15.0 — _amd64 और _all दोनों संभालें
     OLD_VERSIONS="$(ls -1 "$POOL"/*.deb 2>/dev/null \
-        | sed 's#.*/dm-office-tools_##; s#_amd64.deb##' \
-        | sort -V \
+        | sed -E 's#.*/dm-office-tools_##; s#_(amd64|all)\.deb##' \
+        | sort -Vu \
         | head -n -"$KEEP")"
 
     for version in $OLD_VERSIONS; do
-        remove_path "$POOL/dm-office-tools_${version}_amd64.deb"
+        for arch in amd64 all; do
+            remove_path "$POOL/dm-office-tools_${version}_${arch}.deb"
+        done
     done
 else
     echo "   (pool फ़ोल्डर नहीं मिला)"

@@ -56,6 +56,7 @@ for file in \
     sync-dictionaries.sh \
     scripts/cleanup.sh \
     scripts/apply-update.sh \
+    scripts/install-apt-repo.sh \
     packaging/build-deb.sh \
     packaging/update-apt-repo.sh \
     packaging/DEBIAN/postinst \

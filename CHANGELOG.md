@@ -1,3 +1,18 @@
+## [3.15.0] — 2026-12-15
+
+### Changed (पैकेजिंग)
+- **`Architecture: all`:** एक ही `.deb` अब amd64 और arm64 दोनों पर चलता है।
+- **`Depends`:** `gir1.2-pango-1.0` जोड़ा, `wl-clipboard | xclip | xsel` — X11 (22.04) और
+  Wayland (24.04 / 26.04) दोनों पर clipboard चलता रहे।
+- **Multi-suite apt repo:** `stable`, `jammy`, `noble`, `resolute` — चारों के लिए
+  `main/binary-amd64` और `main/binary-all` के indexes; `Release` में `Architectures: amd64 all`
+  और दोनों folders के checksums।
+- **नई स्क्रिप्ट `scripts/install-apt-repo.sh`:** `signed-by` वाली आधुनिक विधि से key + स्रोत
+  जोड़ती है, `apt update` करती है और पहले से इंस्टॉल हो तो `--only-upgrade` से अपडेट करती है।
+- **`scripts/cleanup.sh`:** pool की `.deb` अब `_amd64` और `_all` दोनों नामों के लिए संभालती है।
+- **`packaging/build-deb.sh`:** `Architecture: all` पर आउटपुट `dm-office-tools_<VERSION>_all.deb`।
+- **README:** 22.04 / 24.04 / 26.04 के लिए नए apt निर्देश और `kept back` का हल।
+
 ## [3.14.15] — 2026-12-15
 
 ### Fixed

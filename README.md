@@ -288,9 +288,33 @@ Offline-only Mode में केवल local dictionary और built-in phonet
 
 ### तरीका 1: apt से (अनुशंसित)
 
+यह एक ही पैकेज Ubuntu 22.04 LTS (jammy), 24.04 LTS (noble), 26.04 LTS (resolute)
+और Debian/Ubuntu आधारित हर सिस्टम पर चलता है (`Architecture: all`)।
+
+**पहली बार सेटअप (एक ही कमांड):**
+
+``` bash
+./scripts/install-apt-repo.sh
+```
+
+यह GPG key को `/usr/share/keyrings/dm-office-translator.gpg` में रखता है और
+`/etc/apt/sources.list.d/dm-office-tools.list` में यह पंक्ति जोड़ता है:
+
+``` text
+deb [signed-by=/usr/share/keyrings/dm-office-translator.gpg] https://dharmendramarko66.github.io/DM_Office_Translator/apt-repo/ stable main
+```
+
+**आगे के अपडेट:**
+
 ``` bash
 sudo apt update
 sudo apt upgrade
+```
+
+अगर `dm-office-tools` "kept back" दिखे, तो सीधे यह चलाएँ:
+
+``` bash
+sudo apt install --only-upgrade dm-office-tools
 ```
 
 अपडेट के बाद संस्करण जाँचें:
@@ -301,10 +325,11 @@ dm-office-tools --version
 
 ### तरीका 2: नई `.deb` फ़ाइल से
 
-GitHub Releases से नया `dm-office-tools_x.y.z_amd64.deb` डाउनलोड करें:
+GitHub Releases से नया `dm-office-tools_x.y.z_all.deb` (या पुराना
+`..._amd64.deb`) डाउनलोड करें:
 
 ``` bash
-sudo apt install ~/Downloads/dm-office-tools_x.y.z_amd64.deb
+sudo apt install ~/Downloads/dm-office-tools_x.y.z_all.deb
 dm-office-tools --version
 ```
 
@@ -712,13 +737,21 @@ terms के अंतर्गत उपलब्ध है।
 bash packaging/update-apt-repo.sh
 ```
 
-**2. अपनी GPG key से Release files sign करें:**
+**2. अपनी GPG key से चारों सूट (stable / jammy / noble / resolute) की Release files sign करें:**
 
 ``` bash
-cd apt-repo/dists/noble
-gpg --default-key <KEY-ID> --clearsign -o InRelease Release
-gpg --default-key <KEY-ID> -abs -o Release.gpg Release
+KEY_ID=<KEY-ID>
+cd apt-repo/dists
+for suite in stable jammy noble resolute; do
+    ( cd "$suite" \
+      && gpg --yes --default-key "$KEY_ID" --clearsign -o InRelease Release \
+      && gpg --yes --default-key "$KEY_ID" -abs -o Release.gpg Release \
+      && echo "[OK] signed: $suite" )
+done
 ```
+
+हर सूट के लिए `main/binary-amd64` और `main/binary-all` दोनों indexes बनते हैं,
+इसलिए पुराने `amd64` यूज़र्स को भी नया `Architecture: all` पैकेज तुरंत दिखता है।
 
 **3. बदलाव commit करके `gh-pages` branch पर push करें।**
 

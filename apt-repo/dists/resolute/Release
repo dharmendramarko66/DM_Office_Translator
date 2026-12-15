@@ -1,0 +1,20 @@
+Architectures: amd64 all
+Codename: resolute
+Components: main
+Date: Tue, 15 Dec 2026 06:56:41 +0000
+Suite: resolute
+MD5Sum:
+  539e28113b7875358aa80ee8f4d8aed6 792 main/binary-amd64/Packages
+  92a22a8856763b417cd5a414e32d0691 545 main/binary-amd64/Packages.gz
+  539e28113b7875358aa80ee8f4d8aed6 792 main/binary-all/Packages
+  3119ab63e29d422e1fb71011f478b6e5 545 main/binary-all/Packages.gz
+SHA1:
+  eff0406dd47747211678902105a3608cffdb621d 792 main/binary-amd64/Packages
+  c90b585207b81361c7004547a4c29ac62d876c34 545 main/binary-amd64/Packages.gz
+  eff0406dd47747211678902105a3608cffdb621d 792 main/binary-all/Packages
+  635585ab1636f4277e80561f3f64bc7d1b4a628b 545 main/binary-all/Packages.gz
+SHA256:
+  7d8bfbe657cbd11eaab039fda6f9c4b0f2b96f8f643383809dd8417a6b1d9629 792 main/binary-amd64/Packages
+  c77557802567f2d8f62ccb8ec9137c8102613a1f6ffd7153354ad53c4593ecfe 545 main/binary-amd64/Packages.gz
+  7d8bfbe657cbd11eaab039fda6f9c4b0f2b96f8f643383809dd8417a6b1d9629 792 main/binary-all/Packages
+  f105bceb8b1dd21006da9639dd6b36770b01228b4b0bfb53acec725d420e5f1c 545 main/binary-all/Packages.gz

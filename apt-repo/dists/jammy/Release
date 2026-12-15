@@ -1,0 +1,20 @@
+Architectures: amd64 all
+Codename: jammy
+Components: main
+Date: Tue, 15 Dec 2026 06:56:41 +0000
+Suite: jammy
+MD5Sum:
+  539e28113b7875358aa80ee8f4d8aed6 792 main/binary-amd64/Packages
+  8c96956ce0d683700c441b7e163ba8ea 545 main/binary-amd64/Packages.gz
+  539e28113b7875358aa80ee8f4d8aed6 792 main/binary-all/Packages
+  6771dfda8c6b6487475a45c22dd9ee68 545 main/binary-all/Packages.gz
+SHA1:
+  eff0406dd47747211678902105a3608cffdb621d 792 main/binary-amd64/Packages
+  a9c00ab27472076a444fa29dc431dfdef93b578a 545 main/binary-amd64/Packages.gz
+  eff0406dd47747211678902105a3608cffdb621d 792 main/binary-all/Packages
+  58080313fa5938469132eed07dc2f35048b93ce6 545 main/binary-all/Packages.gz
+SHA256:
+  7d8bfbe657cbd11eaab039fda6f9c4b0f2b96f8f643383809dd8417a6b1d9629 792 main/binary-amd64/Packages
+  db87ccf93b55ff3843d11ebb0fa64bd032e3b4069bad0c6a5e7dab7bdedbd22e 545 main/binary-amd64/Packages.gz
+  7d8bfbe657cbd11eaab039fda6f9c4b0f2b96f8f643383809dd8417a6b1d9629 792 main/binary-all/Packages
+  03826fe8958c11cca74ef6d335deb6c73964108ecbe4d0885e66892618f413f2 545 main/binary-all/Packages.gz

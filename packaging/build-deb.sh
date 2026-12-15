@@ -8,7 +8,12 @@ PACKAGE_NAME="dm-office-tools"
 VERSION="$(awk '$1=="Version:" {print $2; exit}' "$SCRIPT_DIR/DEBIAN/control")"
 ARCH="$(awk '$1=="Architecture:" {print $2; exit}' "$SCRIPT_DIR/DEBIAN/control")"
 
-OUTPUT="$PROJECT_DIR/${PACKAGE_NAME}_${VERSION}_${ARCH}.deb"
+# v3.15.0 — Architecture: all हो तो नाम ..._all.deb ही बने
+if [ "$ARCH" = "all" ]; then
+    OUTPUT="$PROJECT_DIR/${PACKAGE_NAME}_${VERSION}_all.deb"
+else
+    OUTPUT="$PROJECT_DIR/${PACKAGE_NAME}_${VERSION}_${ARCH}.deb"
+fi
 
 echo "========================================"
 echo " DM Office Translator - Debian Builder"
