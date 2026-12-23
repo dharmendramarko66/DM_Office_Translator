@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# DM Office Translator — पुराने फ़ॉन्ट (Kruti Dev) से यूनिकोड (v3.17.1)
+#   dm-office-tools-legacy Application.odt
+exec python3 /usr/share/dm-office-tools/stable/legacy_cli.py "$@"

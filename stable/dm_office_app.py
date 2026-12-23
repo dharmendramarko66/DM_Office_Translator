@@ -41,12 +41,28 @@ try:
 except ImportError:  # pragma: no cover
     text_options = None
 
+# v3.16.0–3.18.0 — बैच फ़ाइल अनुवाद और history
+for _optional in ("batch_translate", "translation_history"):
+    try:
+        __import__(_optional)
+    except ImportError:  # pragma: no cover
+        pass
+try:
+    import batch_translate
+except ImportError:  # pragma: no cover
+    batch_translate = None
+try:
+    import translation_history
+except ImportError:  # pragma: no cover
+    translation_history = None
+
 USER_DATA_DIR = os.path.expanduser("~/.dm_office_tools")
 DICT_DIR = os.path.join(USER_DATA_DIR, "dictionary")
 ONLINE_MARKER = os.path.join(USER_DATA_DIR, "transliteration_mode")
 OFFLINE_ONLY_MARKER = os.path.join(USER_DATA_DIR, "offline_mode")
 DICT_ONLINE_MARKER = os.path.join(USER_DATA_DIR, "dict_online_mode")
 AUTO_DETECT_OFF_MARKER = os.path.join(USER_DATA_DIR, "auto_detect_off")
+CLIPBOARD_WATCH_MARKER = os.path.join(USER_DATA_DIR, "clipboard_watch")  # v3.17.0
 ICON_PATH = "/usr/share/dm-office-tools/dm-office-translator.png"
 GITHUB_URL = "https://github.com/dharmendramarko66/DM_Office_Translator"
 GITHUB_ISSUES_URL = GITHUB_URL + "/issues"
@@ -155,6 +171,31 @@ STRINGS = {
     "output_title": {"hi": "अनुवाद परिणाम (Result)", "en": "Translation / Result"},
     "paste": {"hi": "Paste", "en": "Paste"},
     "clear": {"hi": "Clear", "en": "Clear"},
+    "batch": {"hi": "फ़ाइल", "en": "File"},
+    "batch_title": {"hi": "पूरी फ़ाइल का अनुवाद (Batch)", "en": "Batch File Translation"},
+    "batch_hint": {
+        "hi": "CSV / Excel / TXT / Word फ़ाइल चुनें — मूल फ़ाइल कभी नहीं बदलती।",
+        "en": "Pick a CSV / Excel / TXT / Word file — the original is never changed.",
+    },
+    "batch_column": {"hi": "कॉलम (खाली = सारे सेल)", "en": "Column (blank = all cells)"},
+    "batch_preview": {"hi": "पहले 5 दिखाएँ", "en": "Preview 5"},
+    "batch_run": {"hi": "अनुवाद करें और सहेजें", "en": "Translate & Save"},
+    "batch_pick": {"hi": "फ़ाइल चुनें", "en": "Choose File"},
+    "history": {"hi": "हिस्ट्री", "en": "History"},
+    "history_title": {"hi": "हाल के अनुवाद", "en": "Recent Translations"},
+    "history_empty": {"hi": "अभी कोई अनुवाद सहेजा नहीं गया।", "en": "No translations saved yet."},
+    "history_search": {"hi": "हिस्ट्री में खोजें…", "en": "Search history…"},
+    "history_clear": {"hi": "हिस्ट्री खाली करें", "en": "Clear History"},
+    "no_bold": {"hi": "मोटा पाठ हल्का करें", "en": "Lighter bold text"},
+    "no_bold_sub": {
+        "hi": "हिंदी अक्षर धुँधले दिखें तो इसे चालू करें (नक़ली bold बंद हो जाता है)।",
+        "en": "Turn on if Hindi letters look blurry (stops synthetic bold).",
+    },
+    "clipboard_watch": {"hi": "क्लिपबोर्ड देखें", "en": "Clipboard Watch"},
+    "clipboard_watch_sub": {
+        "hi": "कहीं से भी कॉपी करते ही अपने आप अनुवाद हो जाए।",
+        "en": "Translate automatically as soon as you copy something.",
+    },
     "swap": {"hi": "Swap", "en": "Swap"},
     "copy": {"hi": "कॉपी करें", "en": "Copy"},
     "print": {"hi": "प्रिंट करें", "en": "Print"},
@@ -335,9 +376,26 @@ def save_theme(theme):
     return _write_setting("ui_theme", theme)
 
 
+# v3.17.2 — देवनागरी वाला फ़ॉन्ट सबसे पहले: हिंदी और अंग्रेज़ी एक ही
+# family से बनें, वरना मिश्रित पंक्ति में दो फ़ॉन्ट मिलकर धुँधली लगती है।
+FONT_STACK = (
+    '"Noto Sans Devanagari", "Noto Sans", "Lohit Devanagari", "Mangal", '
+    '"Inter", "DejaVu Sans", sans-serif'
+)
+
+
 def current_font_size():
     val = _read_setting("ui_font_size", "medium").lower()
     return val if val in FONT_SIZE_MAP else "medium"
+
+
+def no_bold_enabled():
+    """v3.17.2 — मोटे अक्षर बंद (धुँधलापन दूर करने का सीधा उपाय)।"""
+    return _read_setting("ui_no_bold", "0").strip() in ("1", "true", "yes", "on")
+
+
+def save_no_bold(enabled):
+    return _write_setting("ui_no_bold", "1" if enabled else "0")
 
 
 def save_font_size(size_key):
@@ -349,7 +407,36 @@ USER_DISPLAY_NAME = _read_setting("user_name", "Dharmendra Marko")
 MAX_CHARS = 5000
 
 
-def build_css(dark=False, font_px=19):
+def apply_font_rendering():
+    """v3.17.2 — देवनागरी साफ़ दिखे।
+
+    कुछ सिस्टम पर hinting/antialiasing बंद रह जाता है, तब हिंदी के छोटे
+    अक्षर धुँधले लगते हैं। यहाँ सिर्फ़ तब बदला जाता है जब वे बंद मिलें —
+    उपयोगकर्ता की अपनी सेटिंग ज़बरदस्ती नहीं बदली जाती।
+    """
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is None:
+            return
+
+        def current(prop, default=None):
+            try:
+                return settings.get_property(prop)
+            except Exception:
+                return default
+
+        if current("gtk-xft-antialias", 1) in (0, False):
+            settings.set_property("gtk-xft-antialias", 1)
+        if current("gtk-xft-hinting", 1) in (0, False):
+            settings.set_property("gtk-xft-hinting", 1)
+        hint_style = str(current("gtk-xft-hintstyle", "") or "")
+        if hint_style in ("", "hintnone"):
+            settings.set_property("gtk-xft-hintstyle", "hintslight")
+    except Exception:
+        pass
+
+
+def build_css(dark=False, font_px=19, no_bold=False):
     """आधुनिक Light और Dark थीम के लिए GTK 3.0 CSS बनाएँ।"""
     if not dark:
         c = {
@@ -448,7 +535,7 @@ def build_css(dark=False, font_px=19):
 window {{
     background-color: {c["win_bg"]};
     color: {c["text"]};
-    font-family: "Inter", "Noto Sans", "Noto Sans Devanagari", sans-serif;
+    font-family: {FONT_STACK};
     font-size: 14px;
 }}
 
@@ -775,7 +862,241 @@ popover {{
     font-size: 12px;
 }}
 """
+    # v3.17.2 — "मोटा पाठ बंद" चालू हो तो सारे bold हल्के: जिन फ़ॉन्ट में
+    # सच्चा bold नहीं होता (Lohit, Mangal), वहाँ GTK नक़ली bold बनाता है
+    # और देवनागरी धुँधली दिखती है।
+    if no_bold:
+        css = re.sub(
+            r"font-weight:\s*(?:700|800|900|bold);", "font-weight: 500;", css
+        )
     return css.encode("utf-8")
+
+
+class BatchDialog(Gtk.Dialog):
+    """पूरी फ़ाइल का अनुवाद (v3.16.0)।
+
+    CSV/Excel कॉलम, TXT और Word — layout वैसा ही रहता है और मूल फ़ाइल
+    कभी नहीं बदलती; नतीजा नई फ़ाइल में सहेजा जाता है।
+    """
+
+    def __init__(self, parent, lang="hi", translator_for=None):
+        super().__init__(
+            title="पूरी फ़ाइल का अनुवाद (Batch)" if lang == "hi"
+            else "Batch File Translation",
+            transient_for=parent,
+            modal=False,
+        )
+        self.lang = lang
+        self.translator_for = translator_for or (lambda _direction: None)
+        self.source_path = None
+        self._busy = False
+
+        self.set_default_size(680, 560)
+        self.set_border_width(12)
+
+        box = self.get_content_area()
+        box.set_spacing(10)
+
+        hint = Gtk.Label(
+            label="CSV / Excel / TXT / Word / ODT / ODS फ़ाइल चुनें — मूल फ़ाइल कभी नहीं बदलती।"
+            if lang == "hi" else
+            "Pick a CSV / Excel / TXT / Word / ODT / ODS file — the original is never changed."
+        )
+        hint.set_xalign(0)
+        hint.set_line_wrap(True)
+        box.pack_start(hint, False, False, 0)
+
+        row = Gtk.Box(spacing=8)
+        self.file_label = Gtk.Label(label="—")
+        self.file_label.set_xalign(0)
+        self.file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        pick = Gtk.Button(label="फ़ाइल चुनें" if lang == "hi" else "Choose File")
+        pick.connect("clicked", self.on_pick_file)
+        row.pack_start(self.file_label, True, True, 0)
+        row.pack_start(pick, False, False, 0)
+        box.pack_start(row, False, False, 0)
+
+        options = Gtk.Box(spacing=10)
+        self.direction_combo = Gtk.ComboBoxText()
+        self.direction_combo.append("E2H", "English → Hindi")
+        self.direction_combo.append("H2E", "Hindi → English")
+        self.direction_combo.set_active(0)
+
+        self.column_entry = Gtk.Entry()
+        self.column_entry.set_placeholder_text(
+            "कॉलम का नाम या नंबर (खाली = सारे सेल)"
+            if lang == "hi" else "Column name or number (blank = all cells)"
+        )
+        self.column_entry.set_hexpand(True)
+
+        options.pack_start(self.direction_combo, False, False, 0)
+        options.pack_start(self.column_entry, True, True, 0)
+        box.pack_start(options, False, False, 0)
+
+        # v3.17.1 — पुराने नॉन-यूनिकोड फ़ॉन्ट (Kruti Dev 010) वाली फ़ाइलें
+        self.legacy_check = Gtk.CheckButton(
+            label="पुराना फ़ॉन्ट (Kruti Dev) → पहले यूनिकोड में बदलें"
+            if lang == "hi" else
+            "Old font (Kruti Dev) → convert to Unicode first"
+        )
+        self.legacy_check.set_active(True)
+        self.legacy_check.set_tooltip_text(
+            "सरकारी फ़ाइलें अक्सर Kruti Dev 010 में होती हैं; उनमें हिंदी सीधे "
+            "सहेजी नहीं होती। यह चालू रहे तो पहले यूनिकोड, फिर अनुवाद होता है।"
+            if lang == "hi" else
+            "Office files are often typed in Kruti Dev 010; Hindi is not stored "
+            "as Unicode there. Keep this on to convert first, then translate."
+        )
+        box.pack_start(self.legacy_check, False, False, 0)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(220)
+        self.preview_view = Gtk.TextView()
+        self.preview_view.set_editable(False)
+        self.preview_view.set_wrap_mode(Gtk.WrapMode.WORD)
+        scroller.add(self.preview_view)
+        box.pack_start(scroller, True, True, 0)
+
+        buttons = Gtk.Box(spacing=8)
+        self.btn_preview = Gtk.Button(
+            label="पहले 5 दिखाएँ" if lang == "hi" else "Preview 5"
+        )
+        self.btn_preview.connect("clicked", self.on_preview)
+        self.btn_run = Gtk.Button(
+            label="अनुवाद करें और सहेजें" if lang == "hi" else "Translate & Save"
+        )
+        self.btn_run.get_style_context().add_class("suggested-action")
+        self.btn_run.connect("clicked", self.on_run)
+        close = Gtk.Button(label="बंद करें" if lang == "hi" else "Close")
+        close.connect("clicked", lambda *_: self.destroy())
+
+        buttons.pack_start(self.btn_preview, False, False, 0)
+        buttons.pack_start(self.btn_run, True, True, 0)
+        buttons.pack_start(close, False, False, 0)
+        box.pack_start(buttons, False, False, 0)
+
+        self.show_all()
+
+    # ---------------- helpers ----------------
+    def _set_text(self, text):
+        self.preview_view.get_buffer().set_text(text or "")
+
+    def _direction(self):
+        return self.direction_combo.get_active_id() or "E2H"
+
+    def _column(self):
+        text = self.column_entry.get_text().strip()
+        if not text:
+            return None
+        return int(text) if text.isdigit() else text
+
+    def on_pick_file(self, _widget=None):
+        if batch_translate is None:
+            self._set_text("batch_translate module नहीं मिला।")
+            return
+        dialog = Gtk.FileChooserDialog(
+            title="फ़ाइल चुनें" if self.lang == "hi" else "Choose file",
+            transient_for=self,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        dialog.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_OPEN, Gtk.ResponseType.OK,
+        )
+        file_filter = Gtk.FileFilter()
+        file_filter.set_name("CSV / Excel / TXT / Word / ODT / ODS")
+        for extension in (".csv", ".tsv", ".txt", ".md", ".xlsx", ".docx", ".odt", ".ods"):
+            file_filter.add_pattern(f"*{extension}")
+        dialog.add_filter(file_filter)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.source_path = dialog.get_filename()
+            self.file_label.set_text(os.path.basename(self.source_path))
+            self.on_preview()
+        dialog.destroy()
+
+    def on_preview(self, _widget=None):
+        if batch_translate is None:
+            self._set_text("batch_translate module नहीं मिला।")
+            return
+        if not self.source_path:
+            self._set_text("पहले फ़ाइल चुनें।" if self.lang == "hi" else "Pick a file first.")
+            return
+        translate = self.translator_for(self._direction())
+        if translate is None:
+            self._set_text("अनुवाद इंजन उपलब्ध नहीं।")
+            return
+        self._set_text("⏳ प्रतीक्षा करें…")
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+        try:
+            report = batch_translate.translate_file(
+                self.source_path, None, translate,
+                column=self._column(), direction=self._direction(), max_rows=5,
+                legacy=self.legacy_check.get_active(),
+            )
+        except Exception as exc:
+            self._set_text(f"त्रुटि: {exc}")
+            return
+        self._set_text(report.as_text())
+
+    def on_run(self, _widget=None):
+        if self._busy or batch_translate is None:
+            return
+        if not self.source_path:
+            self._set_text("पहले फ़ाइल चुनें।" if self.lang == "hi" else "Pick a file first.")
+            return
+
+        suggested = batch_translate.default_output_path(
+            self.source_path, self._direction()
+        )
+        dialog = Gtk.FileChooserDialog(
+            title="कहाँ सहेजें" if self.lang == "hi" else "Save as",
+            transient_for=self,
+            action=Gtk.FileChooserAction.SAVE,
+        )
+        dialog.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_SAVE, Gtk.ResponseType.OK,
+        )
+        dialog.set_do_overwrite_confirmation(True)
+        dialog.set_current_name(os.path.basename(suggested))
+        if dialog.run() != Gtk.ResponseType.OK:
+            dialog.destroy()
+            return
+        target = dialog.get_filename()
+        dialog.destroy()
+
+        translate = self.translator_for(self._direction())
+        if translate is None:
+            self._set_text("अनुवाद इंजन उपलब्ध नहीं।")
+            return
+
+        self._busy = True
+        self.btn_run.set_sensitive(False)
+        self._set_text("⏳ फ़ाइल का अनुवाद चल रहा है… बड़ी फ़ाइल में समय लगेगा।")
+
+        def worker():
+            try:
+                report = batch_translate.translate_file(
+                    self.source_path, target, translate,
+                    column=self._column(), direction=self._direction(),
+                    legacy=self.legacy_check.get_active(),
+                )
+                GLib.idle_add(self._finish, report.as_text(), None)
+            except Exception as exc:      # pragma: no cover - GUI only
+                GLib.idle_add(self._finish, None, exc)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish(self, text, error):
+        self._busy = False
+        self.btn_run.set_sensitive(True)
+        if error is not None:
+            self._set_text(f"त्रुटि: {error}")
+        else:
+            self._set_text("✅ तैयार\n\n" + (text or ""))
+        return False
 
 
 class Dashboard(Gtk.Window):
@@ -837,6 +1158,8 @@ class Dashboard(Gtk.Window):
             self._system_dark if self.theme_mode == "system" else self.theme_mode == "dark"
         )
         self.font_size_key = current_font_size()
+        # v3.17.2 — "मोटा पाठ बंद" (देवनागरी का धुँधलापन दूर करने के लिए)
+        self.no_bold_state = no_bold_enabled()
         # v3.14.14 — एक समय में एक ही अनुवाद (इंजन thread-safe नहीं है)
         self._translate_lock = threading.Lock()
         self._suppress_auto_detect = False
@@ -858,6 +1181,8 @@ class Dashboard(Gtk.Window):
 
         os.makedirs(DICT_DIR, exist_ok=True)
 
+        # v3.17.2 — पहले फ़ॉन्ट rendering, फिर CSS
+        apply_font_rendering()
         self.apply_theme_css()
         self.build_ui()
         self.refresh_online_state()
@@ -912,7 +1237,9 @@ class Dashboard(Gtk.Window):
                 pass
 
         font_px = FONT_SIZE_MAP.get(self.font_size_key, 19)
-        css_bytes = build_css(dark=self.dark_mode, font_px=font_px)
+        css_bytes = build_css(
+            dark=self.dark_mode, font_px=font_px, no_bold=self.no_bold_state
+        )
 
         provider = Gtk.CssProvider()
         try:
@@ -1186,6 +1513,28 @@ class Dashboard(Gtk.Window):
             False, False, 0,
         )
 
+        # Toggle 4 (v3.17.2): Bold हल्का — देवनागरी का धुँधलापन दूर
+        box.pack_start(
+            self._setting_switch_row(
+                self.t("no_bold"),
+                self.t("no_bold_sub"),
+                self.no_bold_state,
+                self._on_popover_no_bold,
+            ),
+            False, False, 0,
+        )
+
+        # Toggle 5 (v3.17.0): Clipboard watch
+        box.pack_start(
+            self._setting_switch_row(
+                self.t("clipboard_watch"),
+                self.t("clipboard_watch_sub"),
+                self.clipboard_watch_enabled(),
+                self._on_popover_clipboard,
+            ),
+            False, False, 0,
+        )
+
         div2 = Gtk.Box()
         div2.get_style_context().add_class("card-divider")
         div2.set_size_request(-1, 1)
@@ -1293,6 +1642,17 @@ class Dashboard(Gtk.Window):
             except OSError:
                 pass
         self.retranslate_now()
+
+    def _on_popover_no_bold(self, switch, _pspec):
+        """v3.17.2 — मोटे अक्षर हल्के करें और तुरंत लागू करें।"""
+        enabled = switch.get_active()
+        self.no_bold_state = enabled
+        save_no_bold(enabled)
+        self.apply_theme_css()
+        self.set_status(
+            "✓ मोटा पाठ हल्का — देवनागरी साफ़ दिखेगी" if enabled
+            else "मोटा पाठ पहले जैसा"
+        )
 
     def _on_popover_space(self, switch, _pspec):
         self._opt_space_state = switch.get_active()
@@ -1579,6 +1939,17 @@ class Dashboard(Gtk.Window):
         )
         row.pack_start(self.btn_paste, True, True, 0)
         row.pack_start(self.btn_clear, True, True, 0)
+        # v3.16.0 / v3.17.0 — पूरी फ़ाइल और हिस्ट्री
+        self.btn_batch = self.icon_button(
+            self.t("batch"), self.on_batch_translate, icon_name="bulk_add",
+            css_class="outline-btn", fallback_glyph="🗂",
+        )
+        self.btn_history = self.icon_button(
+            self.t("history"), self.on_history_popover, icon_name="search",
+            css_class="outline-btn", fallback_glyph="🕘",
+        )
+        row.pack_start(self.btn_batch, True, True, 0)
+        row.pack_start(self.btn_history, True, True, 0)
         body.pack_start(row, False, False, 0)
 
         card.pack_start(body, True, True, 0)
@@ -2121,6 +2492,8 @@ class Dashboard(Gtk.Window):
         try:
             self.reload_dictionary()
             self.refresh_placeholder()
+            # v3.17.0 — क्लिपबोर्ड देखना पहले से चालू हो तो शुरू करें
+            self.start_clipboard_watch()
             if not getattr(self, "_dict_watch_source", None):
                 self._dict_watch_source = GLib.timeout_add_seconds(
                     5, self.watch_dictionary_files
@@ -2459,6 +2832,8 @@ class Dashboard(Gtk.Window):
             unknown_words = []
 
         self.set_output_text(result, unknown_words)
+        # v3.17.0 — सफल अनुवाद history में सहेजें
+        self.record_history(self.get_input_text(), result)
         if unknown_words:
             self.set_status(
                 f"✓ अनुवाद तैयार — {len(unknown_words)} शब्द dictionary में नहीं हैं (लाल): "
@@ -2590,6 +2965,217 @@ class Dashboard(Gtk.Window):
 
         self.set_output_text("")
         self.set_status(self._t("दिशा बदल दी गई", "Direction swapped"))
+
+    # ------------------------------------------------------------------
+    # Batch file translation, History, Clipboard watch (v3.16.0–v3.17.0)
+    # ------------------------------------------------------------------
+    def batch_translator(self, direction):
+        """चुनी दिशा का अनुवाद फ़ंक्शन — batch module इसे सेल-दर-सेल बुलाता है।"""
+        engine = e2h_engine if str(direction).upper() == "E2H" else h2e_engine
+
+        def run(text):
+            try:
+                result, _unknown = engine.translate_with_meta(text)
+            except Exception:
+                return text
+            return result if result else text
+
+        return run
+
+    def on_batch_translate(self, *_args):
+        if batch_translate is None:
+            self.set_status("बैच मॉड्यूल उपलब्ध नहीं")
+            return
+        dialog = BatchDialog(self, lang=self.lang, translator_for=self.batch_translator)
+        dialog.present()
+
+    def get_output_text(self):
+        buffer = self.output_view.get_buffer()
+        return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
+
+    def record_history(self, source, result):
+        """सफल अनुवाद history में — चुपचाप विफल रहे तो ऐप नहीं रुके।"""
+        if translation_history is None or not source or not result:
+            return
+        try:
+            direction = "H2E" if getattr(self, "direction", "E2H") == "H2E" else "E2H"
+            translation_history.add_entry(source, result, direction, data_dir=USER_DATA_DIR)
+        except Exception:
+            pass
+
+    def on_history_popover(self, widget):
+        if translation_history is None:
+            self.set_status("हिस्ट्री मॉड्यूल उपलब्ध नहीं")
+            return
+        popover = Gtk.Popover.new(widget)
+        popover.set_size_request(420, 420)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_border_width(12)
+
+        head = Gtk.Label(label=self.t("history_title"))
+        head.set_xalign(0)
+        head.get_style_context().add_class("popover-title")
+        box.pack_start(head, False, False, 0)
+
+        self.history_search_entry = Gtk.Entry()
+        self.history_search_entry.set_placeholder_text(self.t("history_search"))
+        self.history_search_entry.connect("changed", self.on_history_search_changed)
+        box.pack_start(self.history_search_entry, False, False, 0)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(260)
+        self.history_list_box = Gtk.ListBox()
+        self.history_list_box.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.history_list_box.connect("row-activated", self.on_history_row_activated)
+        scroller.add(self.history_list_box)
+        box.pack_start(scroller, True, True, 0)
+
+        clear_btn = Gtk.Button(label=self.t("history_clear"))
+        clear_btn.connect("clicked", self.on_history_clear)
+        box.pack_start(clear_btn, False, False, 0)
+
+        box.show_all()
+        popover.add(box)
+        self._history_popover = popover
+        self.fill_history_list("")
+        popover.popup()
+
+    def on_history_search_changed(self, entry):
+        self.fill_history_list(entry.get_text())
+
+    def fill_history_list(self, query):
+        if translation_history is None:
+            return
+        for child in self.history_list_box.get_children():
+            self.history_list_box.remove(child)
+
+        try:
+            entries = (translation_history.search(query, USER_DATA_DIR, limit=40)
+                       if query else translation_history.load_entries(USER_DATA_DIR, limit=40))
+        except Exception:
+            entries = []
+
+        if not entries:
+            empty = Gtk.Label(label=self.t("history_empty"))
+            empty.set_xalign(0)
+            self.history_list_box.add(empty)
+            self.history_list_box.show_all()
+            return
+
+        for entry in entries:
+            row = Gtk.ListBoxRow()
+            row.entry_data = entry
+            line = Gtk.Box(spacing=8)
+
+            text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            title = Gtk.Label(label=f"{entry.get('src', '')[:60]} → {entry.get('dst', '')[:60]}")
+            title.set_xalign(0)
+            title.set_line_wrap(True)
+            sub = Gtk.Label(label=f"{entry.get('dir', 'E2H')} • {entry.get('ts', '')[:16]}")
+            sub.set_xalign(0)
+            sub.get_style_context().add_class("setting-sub")
+            text_col.pack_start(title, False, False, 0)
+            text_col.pack_start(sub, False, False, 0)
+
+            star = Gtk.Button(label="★" if entry.get("fav") else "☆")
+            star.set_relief(Gtk.ReliefStyle.NONE)
+            star.set_tooltip_text("Favourite")
+            star.connect("clicked", self.on_history_star, entry)
+
+            line.pack_start(text_col, True, True, 0)
+            line.pack_end(star, False, False, 0)
+            row.add(line)
+            self.history_list_box.add(row)
+
+        self.history_list_box.show_all()
+
+    def on_history_star(self, _widget, entry):
+        if translation_history is None:
+            return False
+        try:
+            translation_history.toggle_favourite(entry.get("id"), USER_DATA_DIR)
+        except Exception:
+            pass
+        self.fill_history_list(self.history_search_entry.get_text())
+        return True
+
+    def on_history_row_activated(self, _list_box, row):
+        entry = getattr(row, "entry_data", None)
+        if not entry:
+            return
+        buffer = self.input_view.get_buffer()
+        buffer.set_text(entry.get("src", ""))
+        if getattr(self, "_history_popover", None) is not None:
+            self._history_popover.popdown()
+        self.set_status("🕘 हिस्ट्री से पाठ लिया गया")
+        self.auto_translate()
+
+    def on_history_clear(self, _widget=None):
+        if translation_history is None:
+            return
+        try:
+            kept = translation_history.clear(USER_DATA_DIR, keep_favourites=True)
+        except Exception:
+            kept = 0
+        self.fill_history_list("")
+        self.set_status(f"हिस्ट्री खाली — {kept} पसंदीदा बचे")
+
+    # ---------------- Clipboard watch ----------------
+    def clipboard_watch_enabled(self):
+        return os.path.exists(CLIPBOARD_WATCH_MARKER)
+
+    def _on_popover_clipboard(self, switch, _pspec):
+        enabled = switch.get_active()
+        self.set_clipboard_watch(enabled)
+        self.set_status("✓ क्लिपबोर्ड देखना चालू" if enabled else "क्लिपबोर्ड देखना बंद")
+
+    def set_clipboard_watch(self, enabled):
+        try:
+            os.makedirs(USER_DATA_DIR, exist_ok=True)
+            if enabled:
+                with io.open(CLIPBOARD_WATCH_MARKER, "w", encoding="utf-8"):
+                    pass
+            elif os.path.exists(CLIPBOARD_WATCH_MARKER):
+                os.remove(CLIPBOARD_WATCH_MARKER)
+        except OSError:
+            return
+        self.start_clipboard_watch(enabled)
+
+    def start_clipboard_watch(self, enabled=None):
+        if enabled is None:
+            enabled = self.clipboard_watch_enabled()
+        if not enabled:
+            self._clipboard_watch_on = False
+            return
+        if getattr(self, "_clipboard_watch_on", False):
+            return
+        try:
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.connect("owner-change", self.on_clipboard_changed)
+            self._last_clipboard_text = clipboard.wait_for_text() or ""
+            self._clipboard_watch_on = True
+        except Exception:
+            self._clipboard_watch_on = False
+
+    def on_clipboard_changed(self, clipboard, _event=None):
+        if not getattr(self, "_clipboard_watch_on", False):
+            return
+        try:
+            text = (clipboard.wait_for_text() or "").strip()
+        except Exception:
+            return
+        if not text or text == getattr(self, "_last_clipboard_text", ""):
+            return
+        self._last_clipboard_text = text
+        if len(text) > 2000:
+            return
+        # अपना ही कॉपी किया परिणाम दोबारा अनुवादित न हो
+        if text == (self.get_output_text() or "").strip():
+            return
+        self.input_view.get_buffer().set_text(text)
+        self.set_status("📋 क्लिपबोर्ड से पाठ लिया — अनुवाद हो रहा है")
+        self.auto_translate()
 
     def on_print(self, *_args):
         text = self.output_view.get_buffer().get_text(

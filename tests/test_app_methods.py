@@ -22,12 +22,18 @@ GTK_METHODS = {
     "run", "set_decorated", "set_default_size", "set_icon_from_file",
     "set_keep_above", "set_modal", "set_position", "set_resizable",
     "set_size_request", "set_title", "set_wmclass", "show_all", "unmaximize",
+    "set_border_width",
     "get_style_context", "add_class", "remove_class", "get_realized", "realize",
 }
 
 
 def test_every_self_call_has_a_method():
     source = io.open(APP_PATH, encoding="utf-8").read()
+    # v3.16.0 — BatchDialog जैसी अलग क्लासेस के अपने attribute होंगे;
+    # यह जाँच सिर्फ़ Dashboard विंडो के लिए है।
+    marker = "class Dashboard(Gtk.Window):"
+    if marker in source:
+        source = source.split(marker, 1)[1]
 
     defined = set(re.findall(r"^    def (\w+)\(", source, re.M))
     called = set(re.findall(r"self\.(\w+)\(", source))

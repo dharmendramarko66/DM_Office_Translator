@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# DM Office Translator — पूरी फ़ाइल का अनुवाद (v3.16.0)
+#   dm-office-tools-batch report.csv --column name
+exec python3 /usr/share/dm-office-tools/stable/batch_cli.py "$@"

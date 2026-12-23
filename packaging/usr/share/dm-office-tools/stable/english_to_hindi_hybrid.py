@@ -513,7 +513,12 @@ def fix_final_a(source, hindi):
         return hindi
 
     last = hindi[-1]
-    if "\u0900" <= last <= "\u097F" and last not in HINDI_MATRAS_ALL:
+
+    # v3.15.6 — "ा" सिर्फ़ तब जोड़ें जब अंतिम अक्षर देवनागरी व्यंजन हो।
+    # स्वतंत्र स्वर (अ–औ), मात्रा, हलंत, अनुस्वार/चन्द्रबिन्दु या विराम-चिह्न पर
+    # कभी नहीं (अधरखुआ, महुआ, कुआ, बुआ सही रहें)।
+    is_consonant = ("\u0915" <= last <= "\u0939") or ("\u0958" <= last <= "\u095F")
+    if is_consonant:
         return hindi + "ा"
     return hindi
 
@@ -804,6 +809,21 @@ def e2h_offline_transliterate_word(word):
 
         syllables.append(("raw", key[i]))
         i += 1
+
+    # v3.15.6 — स्वर के बाद शब्द "a" पर खत्म हो तो वह "आ" है
+    # (Adharkhua → अधरखुआ, Mahua → महुआ, Kua → कुआ, Bua → बुआ)
+    if len(syllables) >= 2:
+        last_item = syllables[-1]
+        if last_item == ("vowel", "अ"):
+            syllables[-1] = ("vowel", "आ")
+        elif (
+            last_item[0] == "syllable"
+            and last_item[1] == ""
+            and last_item[2] == "अ"
+            and not last_item[3]
+        ):
+            # बिना व्यंजन वाला अंतिम "a" (Adharkhua → अधरखुआ)
+            syllables[-1] = ("syllable", "", "आ", "")
 
     # ------------------------------------------------------------
     # Second pass: render syllables.

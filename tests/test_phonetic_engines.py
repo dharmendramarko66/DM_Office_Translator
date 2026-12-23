@@ -236,3 +236,36 @@ def test_e2h_word_with_period():
 
 def test_e2h_word_in_brackets():
     assert e2h.translate("(bye)").strip()
+
+
+# ------------------------------------------------------------
+# v3.15.6 — अंत का "ा" सिर्फ़ व्यंजन पर; स्वर के बाद "a" = "आ"
+# ------------------------------------------------------------
+@pytest.mark.parametrize(
+    "source, hindi, expected",
+    [
+        ("Adharkhua", "अधरखुआ", "अधरखुआ"),
+        ("Mahua", "महुआ", "महुआ"),
+        ("Kua", "कुआ", "कुआ"),
+        ("Bua", "बुआ", "बुआ"),
+        ("Kansa", "कंस", "कंसा"),
+        ("Kamla", "कमला", "कमला"),
+    ],
+)
+def test_fix_final_a_only_after_consonant(source, hindi, expected):
+    assert e2h.fix_final_a(source, hindi) == expected
+
+
+@pytest.mark.parametrize(
+    "word, expected",
+    [
+        ("Adharkhua", "अधरखुआ"),
+        ("Mahua", "महुआ"),
+        ("Kua", "कुआ"),
+        ("Bua", "बुआ"),
+        ("Kansa", "कंसा"),
+        ("Kamla", "कमला"),
+    ],
+)
+def test_offline_transliteration_final_a_vowel(word, expected):
+    assert e2h.e2h_offline_transliterate_word(word) == expected

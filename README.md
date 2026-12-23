@@ -3,7 +3,7 @@
 **Smart Office Hybrid Translator (SOHT) & Smart Dictionary Manager**\
 **स्मार्ट ऑफिस हाइब्रिड ट्रांसलेटर एवं स्मार्ट डिक्शनरी मैनेजर**
 
-[![Version](https://img.shields.io/badge/version-3.13.2-blue)](#version-history)
+[![Version](https://img.shields.io/badge/version-3.17.1-blue)](#version-history)
 [![Status](https://img.shields.io/badge/status-stable-success)](#)
 [![Platform](https://img.shields.io/badge/platform-Ubuntu%2024.04%2B-orange)](#system-requirements)
 
@@ -12,11 +12,11 @@
 
 | जानकारी | विवरण |
 |---|---|
-| **वर्तमान संस्करण** | 3.13.2 Stable |
+| **वर्तमान संस्करण** | 3.17.1 Stable |
 | **स्थिति** | Stable Release |
 | **प्लेटफ़ॉर्म** | Ubuntu Linux 24.04 LTS एवं बाद के संस्करण |
 | **डेवलपर** | Dharmendra Marko |
-| **आर्किटेक्चर** | amd64 (64-bit) |
+| **आर्किटेक्चर** | `all` (amd64 एवं arm64 — एक ही `.deb`) |
 
 ## विषय-सूची
 
@@ -80,6 +80,72 @@
 `Alt + T` से Online mode चालू/बंद किया जा सकता है। इस mode में dictionary को
 छोड़कर Google translation का उपयोग किया जाता है।
 
+### 5. पूरी फ़ाइल का अनुवाद (Batch)
+
+एक बार में पूरी फ़ाइल का अनुवाद — मूल फ़ाइल कभी नहीं बदलती, नतीजा नई फ़ाइल में जाता है।
+
+| फ़ॉर्मैट | क्या अनुवाद होता है |
+|---|---|
+| `.csv` / `.tsv` | चुना हुआ कॉलम या सारे सेल; header वैसा ही रहता है |
+| `.xlsx` | चुना हुआ कॉलम, सभी sheets, formatting वैसी ही |
+| `.txt` / `.md` | पंक्ति-दर-पंक्ति (खाली पंक्तियाँ वैसी ही) |
+| `.docx` | paragraph और table cells, style वैसा ही |
+| `.odt` | paragraph और table cells, paragraph style वैसा ही (odfpy से) |
+| `.ods` | चुना हुआ कॉलम या सारे सेल, header वैसा ही (odfpy से) |
+
+- ऐप में **फ़ाइल** बटन से: फ़ाइल चुनें → कॉलम (खाली छोड़ें तो सारे सेल) → दिशा →
+  **पहले 5 दिखाएँ** → ठीक लगे तो **अनुवाद करें और सहेजें**।
+- संख्याएँ, कोड, तारीख़ और सिर्फ़ चिह्न वाले सेल छोड़ दिए जाते हैं।
+- Excel/Word के लिए `python3-openpyxl` और `python3-docx`, ODT/ODS के लिए `python3-odf`
+  (तीनों Recommends में हैं)। `python3-odf` न हो तो ODT/ODS का काम LibreOffice से चलता है।
+
+टर्मिनल से वही काम:
+
+``` bash
+dm-office-tools-batch report.csv --column name
+dm-office-tools-batch letter.docx --direction E2H
+dm-office-tools-batch list.xlsx --column "नाम" --out /tmp/out.xlsx
+dm-office-tools-batch data.csv --preview      # कुछ नहीं लिखता, सिर्फ़ दिखाता है
+```
+
+### 6. पुराना फ़ॉन्ट (Kruti Dev 010) → यूनिकोड
+
+बहुत सारी सरकारी फ़ाइलें Kruti Dev 010 जैसे पुराने फ़ॉन्ट में टाइप होती हैं। उनमें
+हिंदी देवनागरी में सहेजी ही नहीं होती — फ़ाइल के अंदर `esjk uke jke gSA` जैसे
+अंग्रेज़ी अक्षर रहते हैं और फ़ॉन्ट उन पर हिंदी आकार बना देता है।
+
+- बैच अनुवाद में यह पहचान अपने आप होती है: फ़ाइल का फ़ॉन्ट नाम या उसका पाठ
+  देखकर पता चलता है कि पुराना एनकोडिंग है, फिर पहले यूनिकोड देवनागरी बनती है
+  और उसके बाद अनुवाद होता है।
+- ऐप के **फ़ाइल** डायलॉग में "पुराना फ़ॉन्ट (Kruti Dev) → पहले यूनिकोड में बदलें"
+  चेकबॉक्स चालू रहता है।
+- अलग कमांड भी है (सिर्फ़ यूनिकोड बनाना है, अनुवाद नहीं):
+
+``` bash
+dm-office-tools-legacy Application.odt
+dm-office-tools-legacy letter.docx --out /tmp/unicode.docx
+dm-office-tools-legacy data.csv --preview
+```
+
+- बदलाव पूरी तरह offline है (`vendor/krutidev_unicode`, MIT लाइसेंस)।
+- सिर्फ़ **Kruti Dev 010** समर्थित है; DevLys 010, चाणक्य आदि की मैपिंग अलग होती है।
+
+### 6. हिस्ट्री, पसंदीदा और क्लिपबोर्ड देखें
+
+- हर सफ़ल अनुवाद अपने आप सहेजा जाता है (`~/.dm_office_tools/history.json`) — कहीं
+  नेटवर्क पर नहीं जाता। पुराने अपने आप हटते हैं, ★ लगाई प्रविष्टियाँ कभी नहीं।
+- **हिस्ट्री** बटन से पिछले अनुवाद देखें, खोजें, ★ लगाएँ या किसी पुराने अनुवाद को
+  एक क्लिक में फिर से खोलें।
+- **क्लिपबोर्ड देखें** (Settings में चालू करें): कहीं से भी टेक्स्ट कॉपी करते ही वह
+  अपने आप इनपुट में आकर अनुवाद हो जाता है।
+
+### 7. Dictionary Manager में नया
+
+- **खोजें और बदलें:** एक साथ कई प्रविष्टियों में शब्द या अर्थ बदलें (पहले गिनती दिखती है)।
+- **रीडू:** Undo के बाद बदलाव फिर लागू करें।
+- **आँकड़े:** कुल प्रविष्टियाँ, खाली अर्थ, दोहरे अर्थ, सबसे लंबा शब्द, श्रेणी के अनुसार गिनती।
+- **CSV:** पूरी dictionary Excel में खुलने वाली CSV में निर्यात करें।
+
 ## त्वरित शुरुआत
 
 इंस्टॉलेशन के बाद सामान्य उपयोग के लिए:
@@ -133,7 +199,7 @@ dm-office-tools-shortcuts test
 
 ### तरीका 1: Double-click से (अनुशंसित)
 
-1.  GitHub Releases से `dm-office-tools_3.13.2_amd64.deb` डाउनलोड करें।
+1.  GitHub Releases से `dm-office-tools_3.17.1_all.deb` डाउनलोड करें।
 2.  Downloads फ़ोल्डर खोलें।
 3.  `.deb` फ़ाइल पर Double-click करें।
 4.  Ubuntu Software / App Center खुलने पर **Install** पर क्लिक करें।
@@ -148,7 +214,7 @@ dm-office-tools-shortcuts test
 
 ``` bash
 cd ~/Downloads
-sudo apt install ./dm-office-tools_3.13.2_amd64.deb
+sudo apt install ./dm-office-tools_3.17.1_all.deb
 ```
 
 ### इंस्टॉलेशन की पुष्टि
@@ -162,7 +228,7 @@ dpkg -s dm-office-tools | grep -E "Package:|Version:|Status:"
 ``` text
 Package: dm-office-tools
 Status: install ok installed
-Version: 3.13.2
+Version: 3.17.1
 ```
 
 संस्करण जाँचने के लिए:
@@ -549,9 +615,22 @@ Installed translators इस path का उपयोग करते हैं:
 
 | Version | स्थिति | मुख्य बदलाव |
 |---|---|---|
-| **3.13.2** | Current Stable | apt-repo publish atomic + signature चेतावनी |
-| **3.13.2** | Previous Release | E2H सुधार |
-| **3.13.2** | Previous Release | keep_caps सफ़ाई |
+| **3.17.1** | Current Stable | पुराना फ़ॉन्ट (Kruti Dev 010) → यूनिकोड, फिर अनुवाद |
+| **3.17.0** | Previous Release | ODT और ODS फ़ाइलों का अनुवाद (odfpy, न हो तो LibreOffice) |
+| **3.16.0** | Previous Release | Batch फ़ाइल अनुवाद, हिस्ट्री/पसंदीदा, क्लिपबोर्ड देखें, Manager में खोजें-बदलें/रीडू/आँकड़े/CSV |
+| **3.15.8** | Previous Release | `apply-update.sh`: rsync की ज़रूरत नहीं (tar), wrapper वाली zip भी चलती है |
+| **3.15.7** | Previous Release | README की पुरानी version/बैज ठीक, 3.15.6 का commit |
+| **3.15.6** | Previous Release | E2H: अंत का "ा" / "a" सुधार (अधरखुआ, महुआ) |
+| **3.15.5** | Previous Release | देवनागरी विराम-चिह्न (। ॥ ॰) के साथ dictionary मैचिंग |
+| **3.15.4** | Previous Release | Auto-Capitalize बंद हो तो पूरा आउटपुट छोटे अक्षरों में |
+| **3.15.3** | Previous Release | H2E online में दोहरा स्पेस; translit status read-only |
+| **3.15.2** | Previous Release | तीन मोड अलग: Online / Dictionary+Online / Dictionary+Offline |
+| **3.15.1** | Previous Release | H2E: बचे शब्द लिप्यंतरण, अनुवाद नहीं; CI सुधार |
+| **3.15.0** | Previous Release | `Architecture: all` — एक `.deb` amd64 + arm64; multi-suite apt |
+| **3.14.15** | Previous Release | H2E मोड, timeout, ZIP import, संक्षेप सुरक्षित |
+| **3.14.14** | Previous Release | 11 stability fixes (छोटी स्क्रीन, swap, प्रिंट, थ्रेड) |
+| **3.14.13** | Previous Release | स्टार्टअप crash (Gio `gtk-theme-name`) ठीक |
+| **3.14.12 – 3.13.4** | Previous Releases | विवरण `CHANGELOG.md` में |
 | **3.12.3** | Previous Release | उलटी key normalized |
 | **3.12.2** | Previous Release | नामों के बड़े अक्षर सुरक्षित |
 | **3.12.1** | Previous Release | क्ष cluster, input normalization |
@@ -722,9 +801,9 @@ terms के अंतर्गत उपलब्ध है।
 | **Developer** | Dharmendra Marko |
 | **Project** | DM Office Translator |
 | **Components** | Smart Office Hybrid Translator (SOHT) एवं Smart Dictionary Manager |
-| **Current Version** | 3.13.2 Stable |
-| **Package** | `dm-office-tools_3.13.2_amd64.deb` |
-| **Architecture** | amd64 |
+| **Current Version** | 3.17.1 Stable |
+| **Package** | `dm-office-tools_3.17.1_all.deb` |
+| **Architecture** | `all` (amd64 एवं arm64) |
 | **Repository** | `DM_Office_Translator` |
 
 ### अनुरक्षक के लिए: APT Repository में Release प्रकाशित करना

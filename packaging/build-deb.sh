@@ -48,6 +48,8 @@ REQUIRED_FILES=(
     "$SCRIPT_DIR/usr/bin/dm-office-tools-translit"
     "$SCRIPT_DIR/usr/bin/dm-office-tools-mode"
     "$SCRIPT_DIR/usr/bin/dm-office-tools-shortcuts"
+    "$SCRIPT_DIR/usr/bin/dm-office-tools-batch"
+    "$SCRIPT_DIR/usr/bin/dm-office-tools-legacy"
     "$SCRIPT_DIR/usr/bin/dm-office-tools"
     "$SCRIPT_DIR/usr/share/applications/dm-office-tools.desktop"
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/english_to_hindi_hybrid.py"
@@ -107,6 +109,12 @@ text_options.py
 dict_block.py
 dictionary_mirror.py
 soht_version.py
+batch_translate.py
+translation_history.py
+dict_tools.py
+batch_cli.py
+legacy_hindi.py
+legacy_cli.py
 run_english_to_hindi.sh
 run_hindi_to_english.sh
 "
@@ -122,6 +130,13 @@ for file in $RUNTIME_FILES; do
         exit 1
     fi
 done
+
+# v3.17.1 — Kruti Dev → Unicode engine (MIT, vendor फ़ोल्डर में)
+if [ -d "$PROJECT_DIR/stable/vendor" ]; then
+    rm -rf "$SCRIPT_DIR/usr/share/dm-office-tools/stable/vendor"
+    cp -a "$PROJECT_DIR/stable/vendor" "$SCRIPT_DIR/usr/share/dm-office-tools/stable/vendor"
+    find "$SCRIPT_DIR/usr/share/dm-office-tools/stable/vendor" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+fi
 
 # v3.8.36 — बैनर के तीन आइकन package में
 if [ -d "$PROJECT_DIR/icons" ]; then
@@ -173,6 +188,8 @@ chmod 755 \
     "$SCRIPT_DIR/usr/bin/dm-office-tools-translit" \
     "$SCRIPT_DIR/usr/bin/dm-office-tools-mode" \
     "$SCRIPT_DIR/usr/bin/dm-office-tools-shortcuts" \
+    "$SCRIPT_DIR/usr/bin/dm-office-tools-batch" \
+    "$SCRIPT_DIR/usr/bin/dm-office-tools-legacy" \
     "$SCRIPT_DIR/usr/bin/dm-office-tools" \
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/run_english_to_hindi.sh" \
     "$SCRIPT_DIR/usr/share/dm-office-tools/stable/run_hindi_to_english.sh"

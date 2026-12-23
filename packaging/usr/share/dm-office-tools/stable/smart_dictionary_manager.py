@@ -646,6 +646,30 @@ EN_TEXT = {
     "नया शब्द जुड़ गया": "New word added",
     "मौजूदा entry बदल दी गई": "Existing entry updated",
     "कुल entries": "Total Entries",
+    # v3.18.0 — खोजें/बदलें, रीडू, आँकड़े, CSV
+    "खोजें और बदलें": "Find & Replace",
+    "Redo के लिए कुछ नहीं है।": "Nothing to redo.",
+    "बदलाव फिर लागू (Redo)": "Change re-applied (Redo)",
+    "क्या खोजें…": "Find what…",
+    "इससे बदलें (खाली = हटाएँ)": "Replace with (blank = remove)",
+    "दोनों में": "Both",
+    "सिर्फ़ शब्द में": "Key only",
+    "सिर्फ़ अर्थ में": "Meaning only",
+    "छोटे/बड़े अक्षर का ध्यान रखें": "Match case",
+    "कुछ नहीं मिला": "Nothing found",
+    "बदलने के लिए कुछ नहीं मिला": "Nothing to replace",
+    "बदलें": "Replace",
+    "आँकड़े": "Statistics",
+    "डिक्शनरी के आँकड़े": "Dictionary Statistics",
+    "कुल प्रविष्टियाँ": "Total entries",
+    "खाली अर्थ": "Empty meanings",
+    "दोहरे अर्थ (समूह)": "Duplicate meanings (groups)",
+    "दोहरे अर्थ (शब्द)": "Duplicate meanings (words)",
+    "सबसे लंबा शब्द": "Longest word",
+    "औसत लंबाई": "Average length",
+    "रोके गए शब्द": "Blocked words",
+    "श्रेणी के अनुसार": "By category",
+    "CSV में निर्यात करें": "Export to CSV",
 }
 
 
@@ -658,6 +682,12 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+
+# v3.18.0 — खोज/बदलें, आँकड़े और CSV निर्यात (GTK से अलग, testable)
+try:
+    import dict_tools
+except ImportError:  # pragma: no cover
+    dict_tools = None
 
 
 # Scoped CSS — never overrides the main Dashboard window's styles!
@@ -1071,6 +1101,14 @@ window.dm-dict-window.dm-dark,
     color: #cbd5e1;
     font-size: 11.5px;
 }
+
+/* v3.17.2 - Devanagari font first (same stack as Dashboard), so mixed
+   Hindi + English lines do not look blurry. ASCII only: this is bytes. */
+.dm-dict-window,
+.dm-dict-root {
+    font-family: "Noto Sans Devanagari", "Noto Sans", "Lohit Devanagari",
+                 "Mangal", "Inter", "DejaVu Sans", sans-serif;
+}
 """
 
 
@@ -1101,6 +1139,7 @@ class DictionaryPanel(Gtk.Box):
         self.dictionary = {}
         self.original_key = None
         self.undo_stack = []
+        self.redo_stack = []          # v3.18.0
         self.categories = {}
 
         # Dynamic icon registry: list of (Gtk.Image, icon_name, variant_mode, size)
@@ -1385,6 +1424,8 @@ class DictionaryPanel(Gtk.Box):
         )
         if len(self.undo_stack) > UNDO_LIMIT:
             self.undo_stack.pop(0)
+        # नया बदलाव → रीडू की कतार खाली (v3.18.0)
+        self.redo_stack = []
 
     def on_undo(self, _widget=None):
         if not self.undo_stack:
@@ -1397,6 +1438,10 @@ class DictionaryPanel(Gtk.Box):
 
         path, snapshot = self.undo_stack.pop()
         try:
+            # वर्तमान स्थिति रीडू के लिए सहेजें (v3.18.0)
+            self.redo_stack.append((path, dict(load_pairs(path))))
+            if len(self.redo_stack) > UNDO_LIMIT:
+                self.redo_stack.pop(0)
             write_pairs(path, snapshot)
         except Exception as exc:
             self.show_message(
@@ -1408,6 +1453,182 @@ class DictionaryPanel(Gtk.Box):
         self.load_dictionary()
         self.clear_fields()
         self._set_status(f"↩ {self.t('पिछला बदलाव वापस (Undo)')}", "#86efac")
+
+    # ------------------------------------------------------------
+    # v3.18.0 — Redo, खोजें और बदलें, आँकड़े, CSV निर्यात
+    # ------------------------------------------------------------
+    def on_redo(self, _widget=None):
+        if not getattr(self, "redo_stack", None):
+            self.show_message(
+                Gtk.MessageType.INFO, "Redo",
+                self.t("Redo के लिए कुछ नहीं है।"),
+            )
+            return
+
+        path, snapshot = self.redo_stack.pop()
+        try:
+            self.undo_stack.append((path, dict(load_pairs(path))))
+            write_pairs(path, snapshot)
+        except Exception as exc:
+            self.show_message(
+                Gtk.MessageType.ERROR, "Redo Error",
+                f"Redo लागू नहीं हो सका:\n\n{exc}",
+            )
+            return
+
+        self.load_dictionary()
+        self.clear_fields()
+        self._set_status(f"↪ {self.t('बदलाव फिर लागू (Redo)')}", "#86efac")
+
+    def on_find_replace(self, _widget=None):
+        """एक साथ कई प्रविष्टियों में खोजें और बदलें।"""
+        if dict_tools is None:
+            self.show_message(
+                Gtk.MessageType.ERROR, "Find & Replace",
+                "dict_tools module नहीं मिला।",
+            )
+            return
+
+        dialog = Gtk.Dialog(
+            title=self.t("खोजें और बदलें"),
+            transient_for=self.dialog_parent(), modal=True,
+        )
+        dialog.add_buttons(
+            self.t("रद्द करें"), Gtk.ResponseType.CANCEL,
+            self.t("बदलें"), Gtk.ResponseType.OK,
+        )
+        dialog.set_default_size(460, -1)
+        box = dialog.get_content_area()
+        box.set_spacing(8)
+        box.set_border_width(12)
+
+        find_entry = Gtk.Entry()
+        find_entry.set_placeholder_text(self.t("क्या खोजें…"))
+        replace_entry = Gtk.Entry()
+        replace_entry.set_placeholder_text(self.t("इससे बदलें (खाली = हटाएँ)"))
+
+        field_combo = Gtk.ComboBoxText()
+        field_combo.append("both", self.t("दोनों में"))
+        field_combo.append("key", self.t("सिर्फ़ शब्द में"))
+        field_combo.append("value", self.t("सिर्फ़ अर्थ में"))
+        field_combo.set_active(0)
+
+        case_check = Gtk.CheckButton(label=self.t("छोटे/बड़े अक्षर का ध्यान रखें"))
+        preview_label = Gtk.Label(label="")
+        preview_label.set_xalign(0)
+        preview_label.set_line_wrap(True)
+
+        def update_preview(*_args):
+            query = find_entry.get_text().strip()
+            if not query:
+                preview_label.set_text("")
+                return
+            count = dict_tools.preview_replace(
+                self.dictionary, query, replace_entry.get_text(),
+                field=field_combo.get_active_id() or "both",
+                case_sensitive=case_check.get_active(),
+            )
+            preview_label.set_text(
+                f"{count} प्रविष्टियाँ बदलेंगी" if count
+                else self.t("कुछ नहीं मिला")
+            )
+
+        find_entry.connect("changed", update_preview)
+        replace_entry.connect("changed", update_preview)
+        field_combo.connect("changed", update_preview)
+        case_check.connect("toggled", update_preview)
+
+        for widget in (find_entry, replace_entry, field_combo, case_check, preview_label):
+            box.pack_start(widget, False, False, 0)
+
+        dialog.show_all()
+        response = dialog.run()
+        query = find_entry.get_text().strip()
+        replacement = replace_entry.get_text()
+        field = field_combo.get_active_id() or "both"
+        case_sensitive = case_check.get_active()
+        dialog.destroy()
+
+        if response != Gtk.ResponseType.OK or not query:
+            return
+
+        updated, changes = dict_tools.replace_in_entries(
+            self.dictionary, query, replacement,
+            field=field, case_sensitive=case_sensitive,
+        )
+        if not changes:
+            self._set_status(self.t("बदलने के लिए कुछ नहीं मिला"), "#fca5a5")
+            return
+
+        self.push_undo()
+        self.dictionary = updated
+        if self.save_dictionary():
+            self._set_status(f"✓ {len(changes)} प्रविष्टियाँ बदलीं", "#86efac")
+
+    def on_statistics(self, _widget=None):
+        if dict_tools is None:
+            return
+        blocked = ()
+        if dict_block is not None:
+            try:
+                blocked = dict_block.blocked_keys(self.current_mode)
+            except Exception:
+                blocked = ()
+
+        stats = dict_tools.statistics(
+            self.dictionary, categories=self.categories, blocked=blocked
+        )
+        lines = [
+            f"{self.t('कुल प्रविष्टियाँ')}: {stats['total']}",
+            f"{self.t('खाली अर्थ')}: {stats['empty_values']}",
+            f"{self.t('दोहरे अर्थ (समूह)')}: {stats['duplicate_groups']}",
+            f"{self.t('दोहरे अर्थ (शब्द)')}: {stats['duplicate_words']}",
+            f"{self.t('सबसे लंबा शब्द')}: {stats['longest_key']} ({stats['longest_length']})",
+            f"{self.t('औसत लंबाई')}: {stats['average_length']}",
+            f"{self.t('रोके गए शब्द')}: {stats['blocked']}",
+            "",
+            self.t("श्रेणी के अनुसार") + ":",
+        ]
+        for category, count in stats["by_category"].items():
+            lines.append(f"  • {category}: {count}")
+
+        self.show_message(
+            Gtk.MessageType.INFO, self.t("डिक्शनरी के आँकड़े"), "\n".join(lines)
+        )
+
+    def on_export_csv(self, _widget=None):
+        """Excel में खुलने वाली सादी CSV — पूरी dictionary।"""
+        if dict_tools is None:
+            return
+        chooser = Gtk.FileChooserDialog(
+            title=self.t("CSV में निर्यात करें"),
+            transient_for=self.dialog_parent(),
+            action=Gtk.FileChooserAction.SAVE,
+        )
+        chooser.add_buttons(
+            self.t("रद्द करें"), Gtk.ResponseType.CANCEL,
+            "CSV", Gtk.ResponseType.OK,
+        )
+        chooser.set_current_name(f"dm-dictionary-{self.current_mode.lower()}.csv")
+        chooser.set_do_overwrite_confirmation(True)
+        response = chooser.run()
+        path = chooser.get_filename()
+        chooser.destroy()
+
+        if response != Gtk.ResponseType.OK or not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+
+        try:
+            dict_tools.export_csv(self.dictionary, path, self.current_mode)
+        except Exception as exc:
+            self.show_message(
+                Gtk.MessageType.ERROR, "CSV Export",
+                f"CSV नहीं बन सकी:\n\n{exc}",
+            )
+            return
+        self._set_status(f"✓ CSV बन गई: {os.path.basename(path)}", "#86efac")
 
     # ------------------------------------------------------------
     # Dictionary I/O
@@ -1708,6 +1929,27 @@ class DictionaryPanel(Gtk.Box):
         for btn in (self.btn_bulk, self.btn_import, self.btn_export, self.btn_backup, self.btn_classify):
             tools.pack_start(btn, True, True, 0)
         tools_card.pack_start(tools, False, False, 0)
+
+        # v3.18.0 — दूसरी पंक्ति: खोजें/बदलें, रीडू, आँकड़े, CSV
+        tools_row2 = Gtk.Box(spacing=8)
+        tools_row2.set_margin_top(4)
+        self.btn_find_replace, self.lbl_btn_find_replace = self.make_icon_button(
+            self.t("खोजें और बदलें"), "find_replace", self.on_find_replace,
+            "dm-btn-outline", "search", "auto",
+        )
+        self.btn_redo, _ = self.make_icon_button(
+            "Redo", "redo", self.on_redo, "dm-btn-outline", "swap", "auto",
+        )
+        self.btn_stats, self.lbl_btn_stats = self.make_icon_button(
+            self.t("आँकड़े"), "stats", self.on_statistics,
+            "dm-btn-outline", "dictionary", "auto",
+        )
+        self.btn_csv, self.lbl_btn_csv = self.make_icon_button(
+            "CSV", "csv", self.on_export_csv, "dm-btn-outline", "save", "auto",
+        )
+        for btn in (self.btn_find_replace, self.btn_redo, self.btn_stats, self.btn_csv):
+            tools_row2.pack_start(btn, True, True, 0)
+        tools_card.pack_start(tools_row2, False, False, 0)
 
         self.stats_summary_label = Gtk.Label()
         self.stats_summary_label.set_xalign(0)
