@@ -1,20 +1,20 @@
 Architectures: amd64 all
 Codename: stable
 Components: main
-Date: Tue, 15 Dec 2026 11:38:20 +0000
+Date: Thu, 24 Dec 2026 05:39:40 +0000
 Suite: stable
 MD5Sum:
-  7256a70847942953268d9bdcb24e8885 4748 main/binary-amd64/Packages
-  cc9be0364ab5be9eef8d8e1fda349a59 1132 main/binary-amd64/Packages.gz
-  7e91bb6fc7d103557e802b736d47c540 3960 main/binary-all/Packages
-  6e7dc3ff1af0c2902c059bc0e0eb704b 992 main/binary-all/Packages.gz
+  be8987bf2b1bf337f41556844f68b857 2438 main/binary-amd64/Packages
+  cee34f8f884b467aafbb9f2ec424efdd 815 main/binary-amd64/Packages.gz
+  be8987bf2b1bf337f41556844f68b857 2438 main/binary-all/Packages
+  09d0885ba6131329b42ef93a8f8c6f19 815 main/binary-all/Packages.gz
 SHA1:
-  e2ab4247ed0a631b8fde4b4096dee7f3a3441672 4748 main/binary-amd64/Packages
-  01b3d29324b51e19daa35646ae4170170e7c09fb 1132 main/binary-amd64/Packages.gz
-  f8707545dd3ede66ebf92fbadd65a7d120c72e80 3960 main/binary-all/Packages
-  c3d8d482175bb803fc4791e39c8d185e6ad08111 992 main/binary-all/Packages.gz
+  f5083b3bb93eaf4495a3e41fd74aa9f4cc949fa5 2438 main/binary-amd64/Packages
+  1f0e87763a6e524baf32448762cef6e4cc1893b0 815 main/binary-amd64/Packages.gz
+  f5083b3bb93eaf4495a3e41fd74aa9f4cc949fa5 2438 main/binary-all/Packages
+  13301b9af6d4fbc52812b64d1be3d95450934b35 815 main/binary-all/Packages.gz
 SHA256:
-  fe4d157e3c2b198a0973a101b2bb98fff82d8d8c252429b8203d7487cd029e46 4748 main/binary-amd64/Packages
-  d1a5df70f4cdf5f7f01979189e864135d9a5b7326b2090e84a892b7a3b87caac 1132 main/binary-amd64/Packages.gz
-  f065ceba5fbedfe5170c0b5f120e410e40a95526c212ee15ff588338a16b962a 3960 main/binary-all/Packages
-  466d8c66d1d9839387cf55d718aa6f8f87ff4c3a5c32f7b6582a5054bb09cf65 992 main/binary-all/Packages.gz
+  36dacd8f9699c1eb274504ff6763a625172da3305dde37d415328e42adf87d30 2438 main/binary-amd64/Packages
+  7b81b13a6359b8362fe26e19c11a87c7689565f79af501d9c0efed466b7a1d09 815 main/binary-amd64/Packages.gz
+  36dacd8f9699c1eb274504ff6763a625172da3305dde37d415328e42adf87d30 2438 main/binary-all/Packages
+  3239fe02982cae3cf692159e560b784ac0f1b457ff2c4449f0a984b2f6330748 815 main/binary-all/Packages.gz

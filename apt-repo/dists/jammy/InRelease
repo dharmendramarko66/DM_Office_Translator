@@ -4,36 +4,36 @@ Hash: SHA512
 Architectures: amd64 all
 Codename: jammy
 Components: main
-Date: Tue, 15 Dec 2026 11:38:20 +0000
+Date: Thu, 24 Dec 2026 05:39:40 +0000
 Suite: jammy
 MD5Sum:
-  7256a70847942953268d9bdcb24e8885 4748 main/binary-amd64/Packages
-  9581f59fdd46739429b1087e3d7c5cc4 1132 main/binary-amd64/Packages.gz
-  7e91bb6fc7d103557e802b736d47c540 3960 main/binary-all/Packages
-  8948710bc9d1a880e81148581e32bb9d 992 main/binary-all/Packages.gz
+  be8987bf2b1bf337f41556844f68b857 2438 main/binary-amd64/Packages
+  7f254698492e6b016b9a80dfb7e77a83 815 main/binary-amd64/Packages.gz
+  be8987bf2b1bf337f41556844f68b857 2438 main/binary-all/Packages
+  8bb1708d7b619f04191d0a15014d2480 815 main/binary-all/Packages.gz
 SHA1:
-  e2ab4247ed0a631b8fde4b4096dee7f3a3441672 4748 main/binary-amd64/Packages
-  72be724ce3467f79add900875ca69f05d34de063 1132 main/binary-amd64/Packages.gz
-  f8707545dd3ede66ebf92fbadd65a7d120c72e80 3960 main/binary-all/Packages
-  10ed9a04755769988c41570c85fd3143dbbf4a35 992 main/binary-all/Packages.gz
+  f5083b3bb93eaf4495a3e41fd74aa9f4cc949fa5 2438 main/binary-amd64/Packages
+  1d12d586f259781e106839372e27d0c29c2b3e34 815 main/binary-amd64/Packages.gz
+  f5083b3bb93eaf4495a3e41fd74aa9f4cc949fa5 2438 main/binary-all/Packages
+  03357a488680ad1ddc23aa83e47a2a18d59e9c87 815 main/binary-all/Packages.gz
 SHA256:
-  fe4d157e3c2b198a0973a101b2bb98fff82d8d8c252429b8203d7487cd029e46 4748 main/binary-amd64/Packages
-  bf4e68aff24fbc33f8291c9e3eea7f19de3f1908845880c5b5c921fc0800556c 1132 main/binary-amd64/Packages.gz
-  f065ceba5fbedfe5170c0b5f120e410e40a95526c212ee15ff588338a16b962a 3960 main/binary-all/Packages
-  acb615c77a93b3cf30b29097d585e7c462c6728baf95b16613b5bf1850b66792 992 main/binary-all/Packages.gz
+  36dacd8f9699c1eb274504ff6763a625172da3305dde37d415328e42adf87d30 2438 main/binary-amd64/Packages
+  a3a2b58cbef2e72512a76f0d63eea75a35cfff8d32c437687f5217cb3eb1f431 815 main/binary-amd64/Packages.gz
+  36dacd8f9699c1eb274504ff6763a625172da3305dde37d415328e42adf87d30 2438 main/binary-all/Packages
+  c22c6a1de99d2e13d7f75687032b6262085f92c47e14b602a92f13ae8fc6affb 815 main/binary-all/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE6j29EoR0aKupkr8uPMZv8+OwQzQFAmshJroACgkQPMZv8+Ow
-QzQCOBAAw4K7S3uFWfBYFlO/a4cTV46QtasOquxyt6cH0CTU+QIhgIg1rw1MzVJP
-Z4toGmDODRQmnLtVf/7WsNY7+ARb/XMkVU/5qU9lg74R21ncfdRF+pmx2a4bsOZv
-i56gkjUwD1XFADkO6cUY5HNguFLiALKjv12UJCdSBoxTOCF9oDsGpQp9xqAwYpIN
-YNpTDKL+PltrzwNLznvolcjZA2N+jCUVpEZ5ms++soGHdpsajrfDJSTCgircAN8y
-CVm/R/HkU4NYOheCHI0UwM714eaPIKHAygjHH+iXe0fYU9iRQNX8nq9dRn9Y/5v0
-o/AnOWNgJA4TH/2vP3I4AGyOANWPzp9TqLn0EN1DNNvjM+QjZZLYaUwBY903ku3i
-ggdH1gDkZxaFjzl1v9lyBDx5GThiEEkOj0IN1NRiAcMVMiCgTqt8+iXyOQAeHKs0
-ikTmk25bSTSgrLsSMxmGVMdKpaAH/LYK05S/57MUMw5ksJGsfwL2AU2GWI9eA71i
-I+Nh00Uc3WhS05cCgfMhjR3Z0Qxsv/X9aFIkDpZk6HnUu8RbjphgEfwFVUvhMrM5
-q+oVkaJNtubos+GHoSl8cHPMUAqfdY3dLga7p/t/ekRR/VyOZCUko7hYD05r+odo
-SSSg/joC56THce/9sAP+y5Eh+Pg6EPYW+cUT40OZOeuRCUn7AA0=
-=yT73
+iQIzBAEBCgAdFiEE6j29EoR0aKupkr8uPMZv8+OwQzQFAmsssQgACgkQPMZv8+Ow
+QzT3lQ//aCYTT8S6UK9x5W16aXwNrnlOC+ch9P9nbSTvYVFYzZjY1XUMPvA9/Ih2
+ekNrP5KpeVhXLpLlejMGXQk+U/4hDQFCun4s+Bug165uS+R3Fx9+SqOyjbQs7SJi
+LSj1eQa9t7NVPNRVqyBB3JhMgJdxTjxh6wyYJlAeGgSWownZySJoCP9VUAxcNVPs
+LlmhihfGBrhKjYGgH24WqrmFYXMcCosaWSe3u8Pua+98ULfDGESM++hHFu9bet0o
+ei/zlkV2yBDEiCsaGfWtP4wWmXNu7ZYGYPH8H8Dx6wneVhtKGK5DeNuZOM9Qvqy9
+oxBKZebHeU3IbLONKZKfOkcrQk0S4Art5OUWqpR5mJtuHsDkr5XrBdPz1A++z50T
+k2i89nxQ/WLJIK2OWL+SLP/3lz+31rscXjmqVEmMyUmginA4+oibzPFocEuk40ql
+L6w8YcxRWLTfwg+G+qOaA9eIF8gSJqlfwKPy1QsMD82wYjbbzm21O22lJoiTGRoL
+J5buI3iE3k5+RzJ4jts/RVl27S5jlue3roCMVkcbBwVCiqOBQfs0OwC1PS1a/zqu
+nYUCRVeVjM7EEMSsIfRKgf4sf3XtjQmL4hrKiyLr/Rgi/bmP63WY2+8Fy7lBKSfZ
+whvtUrJYk3FAaZKfgN6Vmv3kvqGbX40WUOv8PWF/+Zrxc+YesHE=
+=pA5Y
 -----END PGP SIGNATURE-----

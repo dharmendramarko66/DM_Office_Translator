@@ -1,14 +1,20 @@
-Architectures: amd64
+Architectures: amd64 all
 Codename: noble
 Components: main
-Date: Sat, 14 Nov 2026 06:05:31 +0000
+Date: Thu, 24 Dec 2026 05:39:40 +0000
 Suite: noble
 MD5Sum:
-  b725a27b58a902d712fcf2faec60e9ef 733 main/binary-amd64/Packages
-  8016ccdd7987e87fccc4aebeccfd76fc 503 main/binary-amd64/Packages.gz
+  be8987bf2b1bf337f41556844f68b857 2438 main/binary-amd64/Packages
+  cf315c399fa330db02bdc1c9b549ad6c 815 main/binary-amd64/Packages.gz
+  be8987bf2b1bf337f41556844f68b857 2438 main/binary-all/Packages
+  0d4cabe47857224940053b1f552aed8d 815 main/binary-all/Packages.gz
 SHA1:
-  b645ebc2102413f4984f809a6c391852e5cae43a 733 main/binary-amd64/Packages
-  9ca65cadd6ba57f68be4ef10b18158baed5ef403 503 main/binary-amd64/Packages.gz
+  f5083b3bb93eaf4495a3e41fd74aa9f4cc949fa5 2438 main/binary-amd64/Packages
+  19b7c356a288a4a3fee84624ea03d7996ddd7c44 815 main/binary-amd64/Packages.gz
+  f5083b3bb93eaf4495a3e41fd74aa9f4cc949fa5 2438 main/binary-all/Packages
+  cfe27ed7f288f112bf42cae504ec46df0dc7419a 815 main/binary-all/Packages.gz
 SHA256:
-  ed08f8d82eaa81a05cfe9ea4061bf61e72d5d46e4e37e0fcb14a15797be535e8 733 main/binary-amd64/Packages
-  bf011154b06df1d212f2950e133bbccdad1a0c2e8abbeda410cd668bc7b20156 503 main/binary-amd64/Packages.gz
+  36dacd8f9699c1eb274504ff6763a625172da3305dde37d415328e42adf87d30 2438 main/binary-amd64/Packages
+  716fad86423560148365961144d65781ae9875c5679b817233fffc330977c4e3 815 main/binary-amd64/Packages.gz
+  36dacd8f9699c1eb274504ff6763a625172da3305dde37d415328e42adf87d30 2438 main/binary-all/Packages
+  62ff3b1e31f7fb2b874e8f56de5009f6710eed403e18a784e4d200e447bb8c2f 815 main/binary-all/Packages.gz

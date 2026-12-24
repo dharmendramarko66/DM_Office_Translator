@@ -1,81 +1,4 @@
 Package: dm-office-tools
-Version: 3.14.15
-Architecture: amd64
-Maintainer: Dharmendra Marko
-Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, python3-requests, wl-clipboard
-Recommends: libnotify-bin
-Suggests: xclip | xsel
-Filename: pool/main/d/dm-office-tools/dm-office-tools_3.14.15_amd64.deb
-Size: 1216854
-MD5sum: f92260c24e7be2c8694d6faf852dbda7
-SHA1: c327866ad5a6e321f9584a0f5cfa390dc24fed86
-SHA256: de2e3b332966aa90edaa7b3fbd7c98b30556a5e7b1f8db4e5810342abcbd8d14
-Section: office
-Priority: optional
-Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
-Description: DM Office Translator
- Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
- data entry in Court and Government offices with Dictionary Manager and
- keyboard shortcuts.
-
-Package: dm-office-tools
-Version: 3.15.0
-Architecture: all
-Maintainer: Dharmendra Marko
-Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-pango-1.0, python3-requests, wl-clipboard | xclip | xsel
-Recommends: libnotify-bin
-Filename: pool/main/d/dm-office-tools/dm-office-tools_3.15.0_all.deb
-Size: 1216842
-MD5sum: 34ade0717b951e6e43a1c7439769d1b5
-SHA1: 44ffd09104e9a823f993ddaf038306ca8cb7642e
-SHA256: 15d841a355c80077ca66c89e23c0fcf3b809c187d08d51f51ae052c8e672d355
-Section: office
-Priority: optional
-Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
-Description: DM Office Translator
- Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
- data entry in Court and Government offices with Dictionary Manager and
- keyboard shortcuts.
-
-Package: dm-office-tools
-Version: 3.15.1
-Architecture: all
-Maintainer: Dharmendra Marko
-Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-pango-1.0, python3-requests, wl-clipboard | xclip | xsel
-Recommends: libnotify-bin
-Filename: pool/main/d/dm-office-tools/dm-office-tools_3.15.1_all.deb
-Size: 1216786
-MD5sum: 66bfee4ed7cbdacf5fcdd47b2cef40be
-SHA1: 973dae26ddd82d755b6d76147b86e9bb9617c2ae
-SHA256: 6119a39d55d9a674e90526d24aa495de005cc9cddaf2471a6cd12a6aac7e2aad
-Section: office
-Priority: optional
-Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
-Description: DM Office Translator
- Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
- data entry in Court and Government offices with Dictionary Manager and
- keyboard shortcuts.
-
-Package: dm-office-tools
-Version: 3.15.2
-Architecture: all
-Maintainer: Dharmendra Marko
-Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-pango-1.0, python3-requests, wl-clipboard | xclip | xsel
-Recommends: libnotify-bin
-Filename: pool/main/d/dm-office-tools/dm-office-tools_3.15.2_all.deb
-Size: 1217342
-MD5sum: 7a1d1e28c6393de5b6ec42af16e068ac
-SHA1: 212d36d0ef090f053d12b73dd3330496511fc5b1
-SHA256: f18d5a0561ee3b7727d3886301edc9ea2c153eb8c7001563da34aa78c7c687f7
-Section: office
-Priority: optional
-Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
-Description: DM Office Translator
- Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
- data entry in Court and Government offices with Dictionary Manager and
- keyboard shortcuts.
-
-Package: dm-office-tools
 Version: 3.15.3
 Architecture: all
 Maintainer: Dharmendra Marko
@@ -105,6 +28,25 @@ Size: 1218346
 MD5sum: f4a132278b613ff1400c527bb1cfcd3c
 SHA1: 045fc9895049ad6ecf5c343870908dbec3138b47
 SHA256: 314f4949eb6bf05d11fba85bbcfc53814b668f21e5bddc782fe36c433fd70a08
+Section: office
+Priority: optional
+Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
+Description: DM Office Translator
+ Smart Office Hybrid Translator (SOHT) for English-Hindi and Hindi-English
+ data entry in Court and Government offices with Dictionary Manager and
+ keyboard shortcuts.
+
+Package: dm-office-tools
+Version: 3.17.2
+Architecture: all
+Maintainer: Dharmendra Marko
+Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-pango-1.0, python3-requests, wl-clipboard | xclip | xsel
+Recommends: libnotify-bin, python3-openpyxl, python3-docx, python3-odf, fonts-noto-core
+Filename: pool/main/d/dm-office-tools/dm-office-tools_3.17.2_all.deb
+Size: 1267944
+MD5sum: b6fd6b06bf5f6620726c33da91a65d56
+SHA1: 4b38bc4a6e52c25880e4cd48647c26dac433358c
+SHA256: b9d83d672d4a8381b6529c02dbf06cfdc58ef46867a7811ee16837d083a01940
 Section: office
 Priority: optional
 Homepage: https://github.com/dharmendramarko66/DM_Office_Translator
